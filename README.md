@@ -88,6 +88,20 @@ The bundled app can be built with `IMAGE_REGISTRY= bash scripts/build-image.sh v
 
 GitHub Actions runs local application tests, Helm lint/template across six configurations, Kustomize builds, ShellCheck, raw/rendered YAML and dashboard JSON checks. See [verification status](PROJECT-CHECKLIST.md) for local evidence. No end-to-end rollout, live metrics-based rollback, zero-downtime outcome, EKS deployment or measured reliability improvement has been demonstrated in this validation. The title expresses the lab's design goal.
 
+## Design decisions & trade-offs
+
+- One self-contained Python HTTP demo supports repeatable version and failure experiments. Its small surface makes rollouts easy to reason about, but it omits the state and migration problems of larger services.
+- The Helm chart supports blue-green and canary strategies, allowing the choice between preview validation and gradual exposure. Blue-green needs capacity for a preview revision; canary needs traffic routing and reliable step analysis.
+- Istio weighted routing and Argo Rollouts analysis use Prometheus measurements to inform promotion. The extra controllers and metric dependencies increase cluster setup, troubleshooting and policy complexity.
+- Failure injection is opt-in, so an operator can intentionally exercise an unhealthy release. Demonstrating rollback requires controlling the experiment and capturing live controller and service behavior.
+- Helm renders, Kustomize builds and local tests run in CI without a cluster. They catch configuration and app regressions early, while actual downtime and metrics-based rollback remain runtime questions.
+
+## What I would do next
+
+- Use a disposable cluster with Argo Rollouts, Istio and Prometheus to capture a successful canary promotion and a failed-release abort.
+- Generate repeatable request traffic and record observed errors, latency and recovery during the experiments.
+- Adapt the example delivery pipelines to the bundled app and test an immutable image promotion through Argo CD.
+
 ## Guides
 
 - [Architecture](docs/architecture.md)
