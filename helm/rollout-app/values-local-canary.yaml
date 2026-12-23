@@ -1,0 +1,38 @@
+fullnameOverride: rollout-app
+image:
+  registry: ""
+  pullPolicy: IfNotPresent
+app:
+  environment: local
+istio:
+  enabled: false
+monitoring:
+  enabled: false
+  serviceMonitor:
+    enabled: false
+autoscaling:
+  enabled: false
+rollout:
+  strategy: canary
+  canary:
+    steps:
+      - setWeight: 50
+        pause:
+          duration: 10m
+      - setWeight: 100
+replicaCount:
+  stable: 2
+probes:
+  readiness:
+    initialDelaySeconds: 2
+    periodSeconds: 3
+  liveness:
+    initialDelaySeconds: 5
+    periodSeconds: 5
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 128Mi

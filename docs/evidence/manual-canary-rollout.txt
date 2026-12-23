@@ -1,0 +1,270 @@
+Local cluster: codex-round6-evidence
+Client Version: v1.36.1
+Kustomize Version: v5.8.1
+Server Version: v1.35.1
+kubectl-argo-rollouts: v1.11.0+4087e5c
+  BuildDate: 2026-12-09T11:36:17Z
+  GitCommit: 4087e5cf7861c002e65dbb9052658a0f9fde46a7
+  GitTreeState: clean
+  GoVersion: go1.26.12
+  Compiler: gc
+  Platform: linux/amd64
+Manual basic canary, Istio and metric analysis disabled; workload uses repository Helm chart and local images.
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Wed Dec 23 11:37:50 2026
+NAMESPACE: rollout-demo
+STATUS: deployed
+REVISION: 2
+TEST SUITE: None
+Progressing - waiting for rollout spec update to be observed
+Progressing - more replicas need to be updated
+Progressing - updated replicas are still becoming available
+Healthy
+
+### Initial v1 healthy (2026-12-23 09:38:13 UTC)
+Name:            rollout-app
+Namespace:       rollout-demo
+Status:          ✔ Healthy
+Strategy:        Canary
+  Step:          3/3
+  SetWeight:     100
+  ActualWeight:  100
+Images:          zero-downtime-rollout-app:v1 (stable)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       2
+  Ready:         2
+  Available:     2
+
+NAME                                    KIND        STATUS     AGE   INFO
+⟳ rollout-app                           Rollout     ✔ Healthy  104s
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd           ReplicaSet  ✔ Healthy  15s   stable
+      ├──□ rollout-app-d87dbb5fd-2m5pz  Pod         ✔ Running  5s    ready:1/1
+      └──□ rollout-app-d87dbb5fd-pbw2p  Pod         ✔ Running  5s    ready:1/1
+NAME                          READY   STATUS    RESTARTS   AGE   VERSION
+rollout-app-d87dbb5fd-2m5pz   1/1     Running   0          6s    v1
+rollout-app-d87dbb5fd-pbw2p   1/1     Running   0          6s    v1
+rollout-app-stable /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v1", "status": "ok"}
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Wed Dec 23 11:38:16 2026
+NAMESPACE: rollout-demo
+STATUS: deployed
+REVISION: 3
+TEST SUITE: None
+
+### v2-good 50 percent canary paused (2026-12-23 09:38:25 UTC)
+Name:            rollout-app
+Namespace:       rollout-demo
+Status:          ॥ Paused
+Message:         CanaryPauseStep
+Strategy:        Canary
+  Step:          1/3
+  SetWeight:     50
+  ActualWeight:  50
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-good (canary)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       1
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND        STATUS         AGE   INFO
+⟳ rollout-app                            Rollout     ॥ Paused       116s
+├──# revision:2
+│  └──⧉ rollout-app-75445658f5           ReplicaSet  ✔ Healthy      9s    canary
+│     └──□ rollout-app-75445658f5-f2cw4  Pod         ✔ Running      8s    ready:1/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  ✔ Healthy      27s   stable
+      ├──□ rollout-app-d87dbb5fd-2m5pz   Pod         ✔ Running      17s   ready:1/1
+      └──□ rollout-app-d87dbb5fd-pbw2p   Pod         ◌ Terminating  17s   ready:1/1
+NAME                           READY   STATUS        RESTARTS   AGE   VERSION
+rollout-app-75445658f5-f2cw4   1/1     Running       0          8s    v2-good
+rollout-app-d87dbb5fd-2m5pz    1/1     Running       0          17s   v1
+rollout-app-d87dbb5fd-pbw2p    1/1     Terminating   0          17s   v1
+rollout-app-canary /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v2-good", "status": "ok"}
+rollout-app-stable /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v1", "status": "ok"}
+rollout 'rollout-app' promoted
+Progressing - old replicas are pending termination
+Progressing - waiting for all steps to complete
+Healthy
+
+### v2-good promoted and healthy (2026-12-23 09:38:35 UTC)
+Name:            rollout-app
+Namespace:       rollout-demo
+Status:          ✔ Healthy
+Strategy:        Canary
+  Step:          3/3
+  SetWeight:     100
+  ActualWeight:  100
+Images:          zero-downtime-rollout-app:v2-good (stable)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       2
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND        STATUS         AGE   INFO
+⟳ rollout-app                            Rollout     ✔ Healthy      2m5s
+├──# revision:2
+│  └──⧉ rollout-app-75445658f5           ReplicaSet  ✔ Healthy      18s   stable
+│     ├──□ rollout-app-75445658f5-f2cw4  Pod         ✔ Running      17s   ready:1/1
+│     └──□ rollout-app-75445658f5-lsbb9  Pod         ✔ Running      6s    ready:1/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  • ScaledDown   36s
+      ├──□ rollout-app-d87dbb5fd-2m5pz   Pod         ◌ Terminating  26s   ready:1/1
+      └──□ rollout-app-d87dbb5fd-pbw2p   Pod         ◌ Terminating  26s   ready:1/1
+NAME                           READY   STATUS        RESTARTS   AGE   VERSION
+rollout-app-75445658f5-f2cw4   1/1     Running       0          18s   v2-good
+rollout-app-75445658f5-lsbb9   1/1     Running       0          7s    v2-good
+rollout-app-d87dbb5fd-2m5pz    1/1     Terminating   0          27s   v1
+rollout-app-d87dbb5fd-pbw2p    1/1     Terminating   0          27s   v1
+rollout-app-stable /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v2-good", "status": "ok"}
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Wed Dec 23 11:38:37 2026
+NAMESPACE: rollout-demo
+STATUS: deployed
+REVISION: 4
+TEST SUITE: None
+
+### v2-bad canary paused (2026-12-23 09:38:46 UTC)
+Name:            rollout-app
+Namespace:       rollout-demo
+Status:          ॥ Paused
+Message:         CanaryPauseStep
+Strategy:        Canary
+  Step:          1/3
+  SetWeight:     50
+  ActualWeight:  50
+Images:          zero-downtime-rollout-app:v2-bad (canary)
+                 zero-downtime-rollout-app:v2-good (stable)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       1
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND        STATUS         AGE    INFO
+⟳ rollout-app                            Rollout     ॥ Paused       2m17s
+├──# revision:3
+│  └──⧉ rollout-app-776b6b575b           ReplicaSet  ✔ Healthy      8s     canary
+│     └──□ rollout-app-776b6b575b-kmd4l  Pod         ✔ Running      8s     ready:1/1
+├──# revision:2
+│  └──⧉ rollout-app-75445658f5           ReplicaSet  ✔ Healthy      30s    stable
+│     ├──□ rollout-app-75445658f5-f2cw4  Pod         ✔ Running      29s    ready:1/1
+│     └──□ rollout-app-75445658f5-lsbb9  Pod         ◌ Terminating  18s    ready:1/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  • ScaledDown   48s
+      ├──□ rollout-app-d87dbb5fd-2m5pz   Pod         ◌ Terminating  38s    ready:1/1
+      └──□ rollout-app-d87dbb5fd-pbw2p   Pod         ◌ Terminating  38s    ready:1/1
+NAME                           READY   STATUS        RESTARTS   AGE   VERSION
+rollout-app-75445658f5-f2cw4   1/1     Running       0          29s   v2-good
+rollout-app-75445658f5-lsbb9   1/1     Terminating   0          18s   v2-good
+rollout-app-776b6b575b-kmd4l   1/1     Running       0          8s    v2-bad
+rollout-app-d87dbb5fd-2m5pz    1/1     Terminating   0          38s   v1
+rollout-app-d87dbb5fd-pbw2p    1/1     Terminating   0          38s   v1
+rollout-app-canary /api/status: HTTP 500
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v2-bad", "status": "error"}
+rollout-app-stable /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v2-good", "status": "ok"}
+rollout 'rollout-app' aborted
+
+### v2-bad manually aborted (2026-12-23 09:38:50 UTC)
+Name:            rollout-app
+Namespace:       rollout-demo
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 3
+Strategy:        Canary
+  Step:          0/3
+  SetWeight:     0
+  ActualWeight:  50
+Images:          zero-downtime-rollout-app:v2-bad (canary)
+                 zero-downtime-rollout-app:v2-good (stable)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND        STATUS               AGE    INFO
+⟳ rollout-app                            Rollout     ✖ Degraded           2m21s
+├──# revision:3
+│  └──⧉ rollout-app-776b6b575b           ReplicaSet  ✔ Healthy            12s    canary
+│     └──□ rollout-app-776b6b575b-kmd4l  Pod         ✔ Running            12s    ready:1/1
+├──# revision:2
+│  └──⧉ rollout-app-75445658f5           ReplicaSet  ◌ Progressing        34s    stable
+│     ├──□ rollout-app-75445658f5-f2cw4  Pod         ✔ Running            33s    ready:1/1
+│     ├──□ rollout-app-75445658f5-lsbb9  Pod         ◌ Terminating        22s    ready:1/1
+│     └──□ rollout-app-75445658f5-jxmp4  Pod         ◌ ContainerCreating  1s     ready:0/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  • ScaledDown         52s
+      ├──□ rollout-app-d87dbb5fd-2m5pz   Pod         ◌ Terminating        42s    ready:1/1
+      └──□ rollout-app-d87dbb5fd-pbw2p   Pod         ◌ Terminating        42s    ready:1/1
+NAME                           READY   STATUS              RESTARTS   AGE   VERSION
+rollout-app-75445658f5-f2cw4   1/1     Running             0          33s   v2-good
+rollout-app-75445658f5-jxmp4   0/1     ContainerCreating   0          1s    v2-good
+rollout-app-75445658f5-lsbb9   1/1     Terminating         0          22s   v2-good
+rollout-app-776b6b575b-kmd4l   1/1     Running             0          12s   v2-bad
+rollout-app-d87dbb5fd-2m5pz    1/1     Terminating         0          42s   v1
+rollout-app-d87dbb5fd-pbw2p    1/1     Terminating         0          42s   v1
+rollout-app-stable /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v2-good", "status": "ok"}
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Wed Dec 23 11:38:53 2026
+NAMESPACE: rollout-demo
+STATUS: deployed
+REVISION: 5
+TEST SUITE: None
+Healthy
+
+### Helm values restored to v2-good; healthy stable revision (2026-12-23 09:38:55 UTC)
+Name:            rollout-app
+Namespace:       rollout-demo
+Status:          ✔ Healthy
+Strategy:        Canary
+  Step:          3/3
+  SetWeight:     100
+  ActualWeight:  100
+Images:          zero-downtime-rollout-app:v2-good (stable)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       2
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND        STATUS         AGE    INFO
+⟳ rollout-app                            Rollout     ✔ Healthy      2m25s
+├──# revision:4
+│  └──⧉ rollout-app-75445658f5           ReplicaSet  ✔ Healthy      38s    stable
+│     ├──□ rollout-app-75445658f5-f2cw4  Pod         ✔ Running      37s    ready:1/1
+│     ├──□ rollout-app-75445658f5-lsbb9  Pod         ◌ Terminating  26s    ready:1/1
+│     └──□ rollout-app-75445658f5-jxmp4  Pod         ✔ Running      5s     ready:1/1
+├──# revision:3
+│  └──⧉ rollout-app-776b6b575b           ReplicaSet  • ScaledDown   16s
+│     └──□ rollout-app-776b6b575b-kmd4l  Pod         ◌ Terminating  16s    ready:1/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  • ScaledDown   56s
+      └──□ rollout-app-d87dbb5fd-2m5pz   Pod         ◌ Terminating  46s    ready:1/1
+NAME                           READY   STATUS        RESTARTS   AGE   VERSION
+rollout-app-75445658f5-f2cw4   1/1     Running       0          38s   v2-good
+rollout-app-75445658f5-jxmp4   1/1     Running       0          6s    v2-good
+rollout-app-75445658f5-lsbb9   1/1     Terminating   0          27s   v2-good
+rollout-app-776b6b575b-kmd4l   1/1     Terminating   0          17s   v2-bad
+rollout-app-d87dbb5fd-2m5pz    1/1     Terminating   0          47s   v1
+rollout-app-stable /api/status: HTTP 200
+{"service": "platform-app", "message": "Zero-Downtime Kubernetes Delivery Demo", "environment": "local", "version": "v2-good", "status": "ok"}
