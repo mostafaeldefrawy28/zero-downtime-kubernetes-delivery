@@ -78,7 +78,7 @@ helm template rollout-app helm/rollout-app -f helm/rollout-app/values-canary.yam
 kubectl kustomize rollouts/canary
 ```
 
-## Runtime deployment prerequisites — not yet exercised
+## Mesh-backed runtime deployment prerequisites
 
 To run a real rollout, configure an isolated kind/minikube or other authorized Kubernetes cluster with Argo Rollouts, Istio (including its ingress gateway), Argo CD if using GitOps, and Prometheus with the required mesh metrics and CRDs. Configure the actual image registry/namespace, ingress hostname, Prometheus address and any registry pull Secrets. Provide a `grafana-admin` Secret externally when using the Grafana example. The default AWS account and example domain are placeholders.
 
@@ -86,7 +86,21 @@ The bundled app can be built with `IMAGE_REGISTRY= bash scripts/build-image.sh v
 
 ## Status and evidence
 
-GitHub Actions runs local application tests, Helm lint/template across six configurations, Kustomize builds, ShellCheck, raw/rendered YAML and dashboard JSON checks. See [verification status](PROJECT-CHECKLIST.md) for local evidence. No end-to-end rollout, live metrics-based rollback, zero-downtime outcome, EKS deployment or measured reliability improvement has been demonstrated in this validation. The title expresses the lab's design goal.
+GitHub Actions runs local application tests, Helm lint/template across seven configurations (including the basic local canary), Kustomize builds, ShellCheck, raw/rendered YAML and dashboard JSON checks. See [verification status](PROJECT-CHECKLIST.md) for the validation record.
+
+### Verified local canary — December 23, 2026
+
+A dedicated Minikube v1.38.1 cluster (Kubernetes v1.35.1) ran Argo Rollouts v1.11.0 and the bundled app using the [local canary values](helm/rollout-app/values-local-canary.yaml). We promoted a healthy candidate at a 50% replica-weight pause, observed an intentionally failing candidate return HTTP 500 while its stable Service returned HTTP 200, manually aborted the failing revision, and restored the previous healthy version.
+
+| Check | Observed result |
+|---|---|
+| v1 → v2-good | Paused at 50%, canary and stable HTTP 200, manual promotion to Healthy |
+| v2-good → v2-bad | Bad canary HTTP 500, stable v2-good HTTP 200 |
+| Abort and restore | RolloutAborted, stable HTTP 200, then Healthy with two stable replicas |
+
+![Actual Argo Rollouts dashboard after restoring v2-good](docs/evidence/argo-rollout-restored.png)
+
+See the [reproduction guide](docs/evidence/README.md) and [captured CLI output](docs/evidence/manual-canary-rollout.txt) for the actual commands and states. This demonstrates manual basic-canary promotion and recovery. Istio-weighted request routing, live metric-based automated rollback, a measured zero-downtime outcome and EKS deployment remain unverified.
 
 ## Design decisions & trade-offs
 
@@ -98,7 +112,7 @@ GitHub Actions runs local application tests, Helm lint/template across six confi
 
 ## What I would do next
 
-- Use a disposable cluster with Argo Rollouts, Istio and Prometheus to capture a successful canary promotion and a failed-release abort.
+- Extend the verified manual canary experiment to Istio traffic routing and Prometheus AnalysisRuns for automated failure decisions.
 - Generate repeatable request traffic and record observed errors, latency and recovery during the experiments.
 - Adapt the example delivery pipelines to the bundled app and test an immutable image promotion through Argo CD.
 

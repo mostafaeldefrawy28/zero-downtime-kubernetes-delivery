@@ -6,7 +6,7 @@ render_dir="$(mktemp -d)"
 trap 'rm -rf "$render_dir"' EXIT
 
 chart=helm/rollout-app
-for config in base bluegreen canary dev staging prod; do
+for config in base bluegreen canary dev staging prod local-canary; do
     flags=()
     if [[ "$config" != base ]]; then flags=(-f "$chart/values-$config.yaml"); fi
     helm lint "$chart" "${flags[@]}"
@@ -55,5 +55,14 @@ for name in ('helm-bluegreen.yaml', 'helm-canary.yaml'):
     else:
         assert all(strategy['blueGreen'][key] in services for key in ('activeService', 'previewService'))
     print(f'{name}: strategy, selectors and routing references valid')
+local_docs = [doc for doc in yaml.safe_load_all((Path(sys.argv[1]) / 'helm-local-canary.yaml').read_text()) if doc]
+local_rollout = next(doc for doc in local_docs if doc['kind'] == 'Rollout')
+local_canary = local_rollout['spec']['strategy']['canary']
+assert 'trafficRouting' not in local_canary
+assert 'scaleDownDelaySeconds' not in local_canary
+assert all('analysis' not in step for step in local_canary['steps'])
+assert local_rollout['spec']['template']['spec']['containers'][0]['image'] == 'zero-downtime-rollout-app:v1'
+print('helm-local-canary.yaml: basic canary is compatible with a cluster without mesh traffic routing')
+
 PY
 (cd app && python3 -m unittest -v)

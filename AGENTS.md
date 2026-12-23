@@ -1,6 +1,6 @@
 # Repository guidance
 
-This lab contains a self-contained Python HTTP demo with failure-injection controls, a Helm chart for Argo Rollouts blue-green/canary, Istio routing templates, Argo CD Application examples, Prometheus/Grafana configuration, and operational scripts. GitHub Actions performs static validation and local app tests; runtime cluster behavior is not yet verified.
+This lab contains a self-contained Python HTTP demo with failure-injection controls, a Helm chart for Argo Rollouts blue-green/canary, Istio routing templates, Argo CD Application examples, Prometheus/Grafana configuration, and operational scripts. GitHub Actions performs static validation and local app tests; the basic local canary promotion, abort and restoration were verified on Minikube. Mesh-backed automated analysis and production runtime remain unverified.
 
 - Never commit real credentials, registry tokens, kubeconfigs or generated Secret values. The AWS/ECR account and ingress hosts are examples requiring operator configuration.
 - Do not deploy, push images, promote, abort, roll back or delete cluster resources unless explicitly authorized for the chosen lab context.

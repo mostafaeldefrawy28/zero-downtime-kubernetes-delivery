@@ -16,10 +16,9 @@ spec:
       # Canary service (v2 being tested)
       canaryService: {{ .Values.rollout.canary.canaryService }}
 
-      # Wait this long after completion before scaling down old pods
-      scaleDownDelaySeconds: {{ .Values.rollout.canary.scaleDownDelaySeconds }}
-
       {{- if .Values.istio.enabled }}
+      # Scale-down delay is valid only with traffic routing.
+      scaleDownDelaySeconds: {{ .Values.rollout.canary.scaleDownDelaySeconds }}
       trafficRouting:
         istio:
           virtualService:
