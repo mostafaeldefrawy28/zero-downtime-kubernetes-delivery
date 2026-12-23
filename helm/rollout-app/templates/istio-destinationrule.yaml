@@ -1,0 +1,18 @@
+{{- if .Values.istio.enabled }}
+{{- $services := list .Values.rollout.canary.stableService .Values.rollout.canary.canaryService }}
+{{- if eq .Values.rollout.strategy "bluegreen" }}
+{{- $services = list .Values.rollout.bluegreen.activeService .Values.rollout.bluegreen.previewService }}
+{{- end }}
+{{- range $service := $services }}
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: {{ $service }}
+  namespace: {{ include "rollout-app.namespace" $ }}
+spec:
+  host: {{ $service }}
+  trafficPolicy:
+    {{- toYaml $.Values.istio.trafficPolicy | nindent 4 }}
+{{- end }}
+{{- end }}

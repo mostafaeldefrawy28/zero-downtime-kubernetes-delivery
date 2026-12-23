@@ -1,0 +1,268 @@
+# Base Helm Values for Argo Rollouts Deployment
+
+# Rollout Strategy
+rollout:
+  strategy: "canary"                    # Options: "bluegreen" or "canary"
+
+  # Blue-Green settings
+  bluegreen:
+    activeService: "rollout-app-stable"
+    previewService: "rollout-app-preview"
+    autoPromotionEnabled: false          # Manual review before promotion
+    autoPromotionSeconds: 600            # Auto-promote after 10 min if autoPromotionEnabled=true
+    scaleDownDelaySeconds: 300           # Wait 5 min before scaling down old pods
+    prePromotionAnalysis:
+      enabled: true                      # Run analysis before promoting preview→stable
+      templates:
+      - name: "smoke-tests"
+    postPromotionAnalysis:
+      enabled: true                      # Run analysis after promoting preview→stable
+      templates:
+      - name: "smoke-tests"
+
+  # Canary settings
+  canary:
+    canaryService: "rollout-app-canary"
+    stableService: "rollout-app-stable"
+    scaleDownDelaySeconds: 300
+    steps:
+    - setWeight: 5                       # Route 5% of traffic to canary
+      pause: { duration: 2m }            # Wait 2 minutes
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+    - setWeight: 20                      # Route 20%
+      pause: { duration: 2m }
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+    - setWeight: 50                      # Route 50%
+      pause: { duration: 2m }
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+    - setWeight: 100                     # Route 100% (complete promotion)
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+
+# Namespace
+namespace:
+  create: false
+  name: "" # Uses the Helm release namespace by default
+
+# Service Account
+serviceAccount:
+  create: true
+  name: "rollout-app"
+  annotations: {}
+
+# Image Configuration
+image:
+  registry: "YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com"
+  repository: "zero-downtime-rollout-app"
+  tag: "v1"                             # Override with: --set image.tag=v2-good
+  pullPolicy: "IfNotPresent"
+
+# Application Configuration
+app:
+  version: "v1"                         # APP_VERSION environment variable
+  environment: "production"             # APP_ENVIRONMENT
+  greeting: "Zero-Downtime Kubernetes Delivery Demo"
+  externalApiUrl: "https://api.example.com"
+
+  # Failure simulation (for testing rollback)
+  errorRate: 0.0                        # 0.0-1.0: simulate errors
+  latencyMs: 0                          # Milliseconds of latency to inject
+  failHealthcheck: false                # Break liveness probe
+  failReady: false                       # Break readiness probe
+
+# Replica Management
+replicaCount:
+  stable: 2                             # Stable (v1) replica count
+  preview: 1                            # Preview (v2) replica count (blue-green only)
+  canary: 1                             # Canary (v2) replica count (canary only)
+
+# Pod Configuration
+pod:
+  labels:
+    app: "platform-app"
+    version: "v1"                       # Overridden per rollout
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+    prometheus.io/path: "/actuator/prometheus"
+
+# Resources
+resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "500m"
+    memory: "512Mi"
+
+# Security Context
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 3000
+  fsGroup: 2000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+
+# Probes
+probes:
+  readiness:
+    enabled: true
+    path: "/actuator/health/readiness"
+    initialDelaySeconds: 30
+    periodSeconds: 10
+    timeoutSeconds: 3
+    successThreshold: 1
+    failureThreshold: 3
+
+  liveness:
+    enabled: true
+    path: "/actuator/health/liveness"
+    initialDelaySeconds: 60
+    periodSeconds: 10
+    timeoutSeconds: 3
+    successThreshold: 1
+    failureThreshold: 3
+
+# Auto-Scaling
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# Pod Disruption Budget (ensures availability during rollouts)
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1                       # Keep at least 1 pod running
+
+# Service Configuration
+service:
+  type: "ClusterIP"
+  port: 8080
+  targetPort: 8080
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+
+# Istio Configuration
+istio:
+  tracingEnabled: false # Requires a configured Jaeger provider
+  enabled: true                         # Enable VirtualService + DestinationRule
+  gateway:
+    name: "platform-gateway"
+    namespace: "" # Defaults to the release namespace
+  hosts:
+  - "rollout-app.example.com"           # FQDN for external traffic
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 1000
+      http:
+        http1MaxPendingRequests: 100
+        http2MaxRequests: 1000
+        maxRequestsPerConnection: 2
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+
+# Monitoring
+monitoring:
+  prometheusAddress: "http://prometheus-operated.monitoring.svc.cluster.local:9090"
+  enabled: true
+  serviceMonitor:
+    enabled: true                       # Prometheus ServiceMonitor
+    interval: 30s
+    scrapeTimeout: 10s
+    labels:
+      release: "prometheus"             # Match Prometheus scrape config
+
+# Optional standalone smoke job; enable after the application is available.
+smokeTestJob:
+  enabled: false
+
+# ConfigMap
+configMap:
+  enabled: true
+  annotations: {}
+
+# Secrets
+secrets:
+  enabled: false                        # Set to true if sensitive config needed
+  annotations: {}
+
+# Logging
+logging:
+  level: "INFO"                         # Application log level
+  format: "json"                        # Log format
+
+# Network Policies
+networkPolicy:
+  enabled: false                        # Enable NetworkPolicy (optional)
+  ingress:
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          name: "istio-system"
+
+# RBAC
+rbac:
+  create: true
+  rules: []
+
+# Node Affinity
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      podAffinityTerm:
+        labelSelector:
+          matchExpressions:
+          - key: app
+            operator: In
+            values:
+            - platform-app
+        topologyKey: kubernetes.io/hostname
+
+# Tolerations (for node pool selectors)
+tolerations: []
+
+# Node Selector
+nodeSelector: {}
+
+# Image Pull Secrets (for private registries)
+imagePullSecrets: []
+
+# Extra environment variables
+extraEnv: []
+# - name: CUSTOM_VAR
+#   value: "custom-value"
+
+# Extra volumes
+extraVolumes: []
+
+# Extra volume mounts
+extraVolumeMounts: []

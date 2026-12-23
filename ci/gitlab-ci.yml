@@ -1,0 +1,308 @@
+# Historical pipeline design for the former Spring Boot companion app. Adapt to the bundled Python service and review deployment gates before use.
+stages:
+  - build
+  - test
+  - security
+  - push
+  - deploy
+  - smoke-test
+  - monitor
+
+variables:
+  AWS_DEFAULT_REGION: us-east-1
+  IMAGE_REGISTRY: $ECR_REGISTRY
+  IMAGE_REPOSITORY: $ECR_REPOSITORY
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+
+default:
+  image: docker:24-dind
+  retry:
+    max: 2
+    when:
+      - runner_system_failure
+      - stuck_or_timeout_failure
+
+before_script:
+  - apk add --no-cache aws-cli kubectl helm curl
+  - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $IMAGE_REGISTRY
+
+# ============================================================
+# BUILD STAGE
+# ============================================================
+
+build:docker:
+  stage: build
+  variables:
+    BUILD_DATE: $CI_JOB_STARTED_AT
+    VCS_REF: $CI_COMMIT_SHA
+    VERSION: ${CI_COMMIT_TAG:-${CI_COMMIT_SHORT_SHA}}
+  script:
+    - echo "Building Docker image: $IMAGE_REGISTRY/$IMAGE_REPOSITORY:$VERSION"
+    - cd app
+    - |
+      docker build \
+        --build-arg BUILD_DATE=$BUILD_DATE \
+        --build-arg VCS_REF=$VCS_REF \
+        --build-arg VERSION=$VERSION \
+        -t $IMAGE_REGISTRY/$IMAGE_REPOSITORY:$VERSION \
+        -t $IMAGE_REGISTRY/$IMAGE_REPOSITORY:latest \
+        .
+    - docker images | grep $IMAGE_REPOSITORY
+  artifacts:
+    reports:
+      dotenv: build.env
+  script_after: |
+    echo "IMAGE=$IMAGE_REGISTRY/$IMAGE_REPOSITORY:$VERSION" >> build.env
+    echo "VERSION=$VERSION" >> build.env
+
+# ============================================================
+# TEST STAGE
+# ============================================================
+
+test:unit:
+  stage: test
+  image: maven:3.9-eclipse-temurin-21
+  script:
+    - echo "Running unit tests..."
+    - cd app
+    - ./mvnw clean test -DskipITs
+  artifacts:
+    reports:
+      junit: app/target/surefire-reports/*.xml
+    paths:
+      - app/target/
+    expire_in: 30 days
+  allow_failure: true
+
+test:helm:
+  stage: test
+  image: alpine/helm:latest
+  script:
+    - echo "Validating Helm chart..."
+    - helm lint helm/rollout-app/
+    - helm template rollout-app helm/rollout-app/
+        --values helm/rollout-app/values-staging.yaml
+        --namespace rollout-demo > manifest.yaml
+    - echo "✓ Helm chart valid"
+  artifacts:
+    paths:
+      - manifest.yaml
+    expire_in: 1 day
+
+test:yaml-lint:
+  stage: test
+  image: alpine/flake8:latest
+  script:
+    - apk add --no-cache yamllint
+    - echo "Validating YAML syntax..."
+    - yamllint -c relaxed helm/rollout-app/
+    - yamllint -c relaxed istio/
+    - yamllint -c relaxed gitops/argocd/
+  allow_failure: true
+
+# ============================================================
+# SECURITY STAGE
+# ============================================================
+
+security:trivy:
+  stage: security
+  image: aquasec/trivy:latest
+  script:
+    - echo "Scanning Docker image with Trivy..."
+    - trivy image
+        --severity HIGH,CRITICAL
+        --exit-code 0
+        --format json
+        --output trivy-report.json
+        $IMAGE_REGISTRY/$IMAGE_REPOSITORY:latest
+    - trivy image --severity HIGH,CRITICAL $IMAGE_REGISTRY/$IMAGE_REPOSITORY:latest
+  artifacts:
+    reports:
+      container_scanning: trivy-report.json
+    paths:
+      - trivy-report.json
+    expire_in: 30 days
+  allow_failure: true
+
+security:sonarqube:
+  stage: security
+  image: maven:3.9-eclipse-temurin-21
+  script:
+    - echo "Running SonarQube analysis..."
+    - cd app
+    - |
+      ./mvnw sonar:sonar \
+        -Dsonar.qualitygate.wait=true \
+        -Dsonar.projectKey=rollout-app \
+        -Dsonar.sources=src/main/java \
+        -Dsonar.host.url=$SONARQUBE_URL \
+        -Dsonar.login=$SONARQUBE_TOKEN
+  allow_failure: true
+  only:
+    - merge_requests
+    - main
+    - develop
+
+security:dependency-check:
+  stage: security
+  image: maven:3.9-eclipse-temurin-21
+  script:
+    - echo "Checking dependencies (OWASP)..."
+    - cd app
+    - ./mvnw dependency-check:check -DfailBuildOnAnyDependencyVulnerability=false || true
+  allow_failure: true
+
+# ============================================================
+# PUSH STAGE
+# ============================================================
+
+push:ecr:
+  stage: push
+  script:
+    - echo "Pushing image to ECR..."
+    - |
+      docker push $IMAGE_REGISTRY/$IMAGE_REPOSITORY:$VERSION
+      docker push $IMAGE_REGISTRY/$IMAGE_REPOSITORY:latest
+    - echo "Image pushed: $IMAGE_REGISTRY/$IMAGE_REPOSITORY:$VERSION"
+    - |
+      aws ecr start-image-scan \
+        --repository-name $IMAGE_REPOSITORY \
+        --image-id imageTag=$VERSION || true
+  only:
+    - main
+    - tags
+
+# ============================================================
+# DEPLOY STAGE
+# ============================================================
+
+deploy:staging:
+  stage: deploy
+  image: alpine:3.18
+  before_script:
+    - apk add --no-cache aws-cli kubectl helm git
+  script:
+    - echo "Deploying to staging..."
+    - |
+      kubectl config use-context rollout-demo-staging
+      kubectl apply -f helm/rollout-app/namespace.yaml
+
+      helm upgrade --install rollout-app helm/rollout-app/ \
+        --namespace rollout-demo \
+        --values helm/rollout-app/values-staging.yaml \
+        --values helm/rollout-app/values.yaml \
+        --wait \
+        --timeout 5m
+    - echo "✓ Deployment to staging successful"
+  environment:
+    name: staging
+    kubernetes_namespace: rollout-demo
+  only:
+    - develop
+    - /^v.*$/
+
+deploy:production:
+  stage: deploy
+  image: alpine:3.18
+  before_script:
+    - apk add --no-cache aws-cli kubectl helm git
+  script:
+    - echo "Deploying to production..."
+    - |
+      kubectl config use-context rollout-demo-prod
+      kubectl apply -f helm/rollout-app/namespace.yaml
+
+      helm upgrade --install rollout-app helm/rollout-app/ \
+        --namespace rollout-demo \
+        --values helm/rollout-app/values-prod.yaml \
+        --values helm/rollout-app/values.yaml \
+        --wait \
+        --timeout 5m
+    - echo "✓ Deployment to production successful"
+  environment:
+    name: production
+    kubernetes_namespace: rollout-demo
+  when: manual
+  only:
+    - main
+    - tags
+
+# ============================================================
+# SMOKE TEST STAGE
+# ============================================================
+
+test:smoke:
+  stage: smoke-test
+  image: alpine:3.18
+  before_script:
+    - apk add --no-cache curl kubectl bash
+  script:
+    - echo "Running smoke tests..."
+    - |
+      KUBECONFIG=$KUBECONFIG_STAGING
+      ./scripts/run-smoke-tests.sh
+  artifacts:
+    paths:
+      - smoke-test-results.json
+    expire_in: 7 days
+  allow_failure: true
+  needs: ["deploy:staging"]
+
+# ============================================================
+# MONITOR STAGE
+# ============================================================
+
+monitor:rollout:
+  stage: monitor
+  image: alpine:3.18
+  before_script:
+    - apk add --no-cache kubectl
+  script:
+    - echo "Monitoring rollout progression..."
+    - |
+      PHASE=$(kubectl get rollout rollout-app -n rollout-demo -o jsonpath='{.status.phase}')
+      echo "Rollout phase: $PHASE"
+
+      if [ "$PHASE" = "Healthy" ] || [ "$PHASE" = "Progressing" ]; then
+        echo "✓ Rollout is healthy"
+      else
+        echo "✗ Rollout phase not healthy"
+        exit 1
+      fi
+  allow_failure: true
+  needs: ["deploy:staging"]
+
+# ============================================================
+# CLEANUP & REPORTING
+# ============================================================
+
+pages:
+  stage: monitor
+  script:
+    - mkdir -p public
+    - cp -r app/target/site/* public/ || true
+    - cp trivy-report.json public/ || true
+    - echo "Test and scan reports available in public directory"
+  artifacts:
+    paths:
+      - public
+    expire_in: 30 days
+  only:
+    - main
+
+rollback:production:
+  stage: monitor
+  image: alpine:3.18
+  before_script:
+    - apk add --no-cache kubectl
+  script:
+    - echo "Rolling back production deployment..."
+    - |
+      kubectl config use-context rollout-demo-prod
+      kubectl rollout undo rollout/rollout-app -n rollout-demo
+      kubectl argo rollouts abort rollout-app -n rollout-demo || true
+    - echo "✓ Rollback complete"
+  when: manual
+  only:
+    - main

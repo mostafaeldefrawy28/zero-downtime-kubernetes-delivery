@@ -1,0 +1,88 @@
+# Grafana Helm Values
+# This configures Grafana for the monitoring stack
+grafana:
+  enabled: true
+
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: gp2
+
+  # Pre-configured data sources
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+      - name: Prometheus
+        type: prometheus
+        url: http://prometheus-operated:9090
+        access: proxy
+        isDefault: true
+        editable: true
+
+  # Pre-configured dashboards
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+      - name: default
+        orgId: 1
+        folder: ""
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 10
+        allowUiUpdates: true
+        options:
+          path: /var/lib/grafana/dashboards
+
+  dashboards:
+    default:
+      rollout-v1-v2-comparison:
+        url: https://raw.githubusercontent.com/mostafaeldefrawy28/zero-downtime-kubernetes-delivery/main/monitoring/grafana/dashboards/rollout-v1-v2-comparison.json
+
+  # Pre-configured alerts
+  alerting:
+    loki:
+      enabled: false
+
+  # Plugins
+  plugins:
+  - grafana-piechart-panel
+  - grafana-worldmap-panel
+
+  # SMTP for alerting (optional)
+  # smtp:
+  #   enabled: true
+  #   host: smtp.example.com:587
+  #   user: alerts@example.com
+  #   password: YOUR_PASSWORD
+  #   fromAddress: grafana@example.com
+
+prometheus:
+  prometheusSpec:
+    retention: 30d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 50Gi
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 5Gi

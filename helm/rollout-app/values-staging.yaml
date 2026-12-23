@@ -1,0 +1,70 @@
+# Staging Environment Override Values
+
+namespace:
+  create: false
+  name: "rollout-demo-staging"
+
+app:
+  environment: "staging"
+  version: "v1"
+  greeting: "Zero-Downtime Kubernetes Delivery Demo (Staging)"
+
+replicaCount:
+  stable: 2
+  preview: 2
+  canary: 1
+
+resources:
+  requests:
+    cpu: "100m"
+    memory: "256Mi"
+  limits:
+    cpu: "400m"
+    memory: "512Mi"
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 5
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+image:
+  tag: "v1"
+
+rollout:
+  strategy: "canary"
+  bluegreen:
+    autoPromotionEnabled: false
+  canary:
+    steps:
+    - setWeight: 5
+      pause: { duration: 1m }
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+    - setWeight: 20
+      pause: { duration: 2m }
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+    - setWeight: 50
+      pause: { duration: 2m }
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+    - setWeight: 100
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"

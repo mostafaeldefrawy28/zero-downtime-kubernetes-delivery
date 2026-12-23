@@ -1,0 +1,168 @@
+{{- if eq .Values.rollout.strategy "bluegreen" }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ include "rollout-app.fullname" . }}
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount.stable }}
+  strategy:
+    blueGreen:
+      # Service that receives traffic during the stable phase
+      activeService: {{ .Values.rollout.bluegreen.activeService }}
+
+      # Service used for the preview version (not receiving traffic)
+      previewService: {{ .Values.rollout.bluegreen.previewService }}
+
+      # Auto-promote preview to active after this time
+      # Set to false for manual promotion
+      autoPromotionEnabled: {{ .Values.rollout.bluegreen.autoPromotionEnabled }}
+      autoPromotionSeconds: {{ .Values.rollout.bluegreen.autoPromotionSeconds }}
+
+      # Wait this long after promotion before scaling down old pods
+      scaleDownDelaySeconds: {{ .Values.rollout.bluegreen.scaleDownDelaySeconds }}
+
+
+      # Pre-promotion analysis template
+      {{- if .Values.rollout.bluegreen.prePromotionAnalysis.enabled }}
+      prePromotionAnalysis:
+        templates:
+        {{- range .Values.rollout.bluegreen.prePromotionAnalysis.templates }}
+        - templateName: {{ .name | quote }}
+        {{- end }}
+      {{- end }}
+
+      # Post-promotion analysis template
+      {{- if .Values.rollout.bluegreen.postPromotionAnalysis.enabled }}
+      postPromotionAnalysis:
+        templates:
+        {{- range .Values.rollout.bluegreen.postPromotionAnalysis.templates }}
+        - templateName: {{ .name | quote }}
+        {{- end }}
+      {{- end }}
+
+  # Selector for rollout pods
+  selector:
+    matchLabels:
+      app: "platform-app"
+
+  # Pod template specification
+  template:
+    metadata:
+      labels:
+        app: "platform-app"
+        version: {{ .Values.app.version | quote }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/actuator/prometheus"
+
+    spec:
+      serviceAccountName: {{ include "rollout-app.serviceAccountName" . }}
+
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      containers:
+      - name: platform-app
+        image: {{ include "rollout-app.image" . }}
+        imagePullPolicy: {{ include "rollout-app.imagePullPolicy" . }}
+        securityContext:
+          {{- toYaml .Values.securityContext | nindent 10 }}
+
+        ports:
+        - name: http
+          containerPort: {{ .Values.service.targetPort }}
+          protocol: TCP
+
+        env:
+        - name: APP_VERSION
+          value: {{ .Values.app.version | quote }}
+        - name: APP_ENVIRONMENT
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rollout-app.fullname" . }}-config
+              key: APP_ENVIRONMENT
+        - name: APP_GREETING
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rollout-app.fullname" . }}-config
+              key: APP_GREETING
+        - name: APP_EXTERNAL_API_URL
+          valueFrom:
+            configMapKeyRef:
+              name: {{ include "rollout-app.fullname" . }}-config
+              key: APP_EXTERNAL_API_URL
+        - name: ERROR_RATE
+          value: {{ .Values.app.errorRate | quote }}
+        - name: LATENCY_MS
+          value: {{ .Values.app.latencyMs | quote }}
+        - name: FAIL_HEALTHCHECK
+          value: {{ .Values.app.failHealthcheck | quote }}
+        - name: FAIL_READY
+          value: {{ .Values.app.failReady | quote }}
+        {{- with .Values.extraEnv }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+
+        resources:
+          {{- toYaml .Values.resources | nindent 10 }}
+
+        {{- if .Values.probes.readiness.enabled }}
+        readinessProbe:
+          httpGet:
+            path: {{ .Values.probes.readiness.path }}
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+          timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+          successThreshold: {{ .Values.probes.readiness.successThreshold }}
+          failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+        {{- end }}
+
+        {{- if .Values.probes.liveness.enabled }}
+        livenessProbe:
+          httpGet:
+            path: {{ .Values.probes.liveness.path }}
+            port: http
+            scheme: HTTP
+          initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+          periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+          timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+          successThreshold: {{ .Values.probes.liveness.successThreshold }}
+          failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+        {{- end }}
+
+        {{- with .Values.extraVolumeMounts }}
+        volumeMounts:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+
+      {{- with .Values.extraVolumes }}
+      volumes:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

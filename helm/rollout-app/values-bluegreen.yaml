@@ -1,0 +1,26 @@
+# Blue-Green Strategy Override Values
+
+rollout:
+  strategy: "bluegreen"
+
+  bluegreen:
+    activeService: "rollout-app-stable"
+    previewService: "rollout-app-preview"
+    autoPromotionEnabled: false          # Manual review required
+    autoPromotionSeconds: 600            # Optional: auto-promote after 10 min
+    scaleDownDelaySeconds: 300           # Keep old pods for 5 min after promotion
+
+replicaCount:
+  stable: 2
+  preview: 2
+  canary: 0                             # Not used in blue-green
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1

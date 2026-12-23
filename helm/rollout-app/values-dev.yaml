@@ -1,0 +1,37 @@
+# Development Environment Override Values
+
+namespace:
+  create: false
+  name: "rollout-demo-dev"
+
+app:
+  environment: "development"
+  version: "v1"
+  greeting: "Zero-Downtime Kubernetes Delivery Demo (Dev)"
+
+replicaCount:
+  stable: 1
+  preview: 1
+  canary: 1
+
+resources:
+  requests:
+    cpu: "50m"
+    memory: "128Mi"
+  limits:
+    cpu: "200m"
+    memory: "256Mi"
+
+autoscaling:
+  enabled: false
+
+podDisruptionBudget:
+  enabled: false
+
+image:
+  tag: "v1"
+
+rollout:
+  bluegreen:
+    autoPromotionEnabled: true          # Auto-promote in dev
+    autoPromotionSeconds: 60

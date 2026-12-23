@@ -1,0 +1,28 @@
+# Preview Service - for blue-green deployments only
+# Routes to the preview (non-active) version before promotion
+# Not used in canary deployments
+{{- if eq .Values.rollout.strategy "bluegreen" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.rollout.bluegreen.previewService }}
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+    app: "platform-app"
+    version: "preview"
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+  - port: {{ .Values.service.port }}
+    targetPort: {{ .Values.service.targetPort }}
+    protocol: TCP
+    name: http
+  selector:
+    app: "platform-app"
+  sessionAffinity: None
+{{- end }}

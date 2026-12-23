@@ -1,0 +1,15 @@
+{{- if .Values.podDisruptionBudget.enabled -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "rollout-app.fullname" . }}
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      app: "platform-app"
+  unhealthyPodEvictionPolicy: AlwaysAllow
+{{- end }}

@@ -1,0 +1,201 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Experiment
+metadata:
+  name: rollout-ab-test-demo
+  namespace: rollout-demo
+spec:
+  duration: 5m
+  templates:
+  - name: stable
+    replicas: 2
+    selector:
+      matchLabels:
+        app: demo-app
+        experiment-group: stable
+    template:
+      metadata:
+        labels:
+          app: demo-app
+          version: v1
+          experiment-group: stable
+      spec:
+        containers:
+        - name: demo-app
+          image: nginx:1.25-alpine
+          ports:
+          - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+  - name: canary
+    replicas: 2
+    selector:
+      matchLabels:
+        app: demo-app
+        experiment-group: canary
+    template:
+      metadata:
+        labels:
+          app: demo-app
+          version: v2
+          experiment-group: canary
+      spec:
+        containers:
+        - name: demo-app
+          image: nginx:1.26-alpine
+          ports:
+          - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+  analyses:
+  - name: experiment-analysis
+    args:
+    - name: stable-hash
+      value: stable
+    - name: canary-hash
+      value: canary
+    templateName: experiment-metric-comparison
+---
+# Analysis Template comparing two versions
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: experiment-metric-comparison
+  namespace: rollout-demo
+spec:
+  args:
+  - name: stable-hash
+  - name: canary-hash
+
+  metrics:
+  - name: error-rate-stable
+    interval: 30s
+    count: 3
+    successCondition: "result[0] < 0.05"
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          sum(rate(nginx_requests_total{pod_hash="{{ args.stable-hash }}",status=~"5.."}[1m]))
+          /
+          sum(rate(nginx_requests_total{pod_hash="{{ args.stable-hash }}"}[1m]))
+
+  - name: error-rate-canary
+    interval: 30s
+    count: 3
+    successCondition: "result[0] < 0.05"
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          sum(rate(nginx_requests_total{pod_hash="{{ args.canary-hash }}",status=~"5.."}[1m]))
+          /
+          sum(rate(nginx_requests_total{pod_hash="{{ args.canary-hash }}"}[1m]))
+
+  - name: latency-comparison
+    interval: 30s
+    count: 3
+    successCondition: "len(result) > 0 && result[0] < 1.1"  # Canary latency < 10% higher than stable
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          histogram_quantile(0.95, sum(rate(nginx_request_duration_seconds_bucket{pod_hash="{{ args.canary-hash }}"}[1m])) by (le))
+          /
+          histogram_quantile(0.95, sum(rate(nginx_request_duration_seconds_bucket{pod_hash="{{ args.stable-hash }}"}[1m])) by (le))
+
+---
+# Service for A/B test traffic distribution
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: rollout-ab-test-demo
+  namespace: rollout-demo
+spec:
+  hosts:
+  - rollout-ab-test-demo.local
+  http:
+  # Route based on headers for explicit user assignment
+  - match:
+    - headers:
+        user-group:
+          exact: "group-a"
+    route:
+    - destination:
+        host: demo-app-stable
+        port:
+          number: 80
+      weight: 100
+
+  # Route based on headers for group B
+  - match:
+    - headers:
+        user-group:
+          exact: "group-b"
+    route:
+    - destination:
+        host: demo-app-canary
+        port:
+          number: 80
+      weight: 100
+
+  # Default: random 50/50 split
+  - route:
+    - destination:
+        host: demo-app-stable
+        port:
+          number: 80
+      weight: 50
+    - destination:
+        host: demo-app-canary
+        port:
+          number: 80
+      weight: 50
+
+---
+# Usage guide
+# kubectl apply -f canary-experiment/rollout.yaml
+#
+# Watch experiment:
+# kubectl get experiment rollout-ab-test-demo -n rollout-demo -w
+#
+# View analysis results:
+# kubectl describe experiment rollout-ab-test-demo -n rollout-demo
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app-stable
+  namespace: rollout-demo
+spec:
+  selector:
+    app: demo-app
+    experiment-group: stable
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app-canary
+  namespace: rollout-demo
+spec:
+  selector:
+    app: demo-app
+    experiment-group: canary
+  ports:
+  - name: http
+    port: 80
+    targetPort: 80

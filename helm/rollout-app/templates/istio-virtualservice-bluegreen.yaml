@@ -1,0 +1,21 @@
+{{- if and .Values.istio.enabled (eq .Values.rollout.strategy "bluegreen") }}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "rollout-app.fullname" . }}
+  namespace: {{ include "rollout-app.namespace" . }}
+spec:
+  hosts:
+    {{- toYaml .Values.istio.hosts | nindent 4 }}
+  gateways:
+    - {{ default (include "rollout-app.namespace" .) .Values.istio.gateway.namespace }}/{{ .Values.istio.gateway.name }}
+  http:
+    - name: active-traffic
+      route:
+        - destination:
+            host: {{ .Values.rollout.bluegreen.activeService }}
+            port:
+              number: {{ .Values.service.port }}
+          weight: 100
+      timeout: 30s
+{{- end }}

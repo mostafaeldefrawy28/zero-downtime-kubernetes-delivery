@@ -1,0 +1,26 @@
+{{- if .Values.istio.enabled }}
+# PeerAuthentication for mTLS (mutual TLS)
+# Enforces encrypted communication between pods using mTLS
+apiVersion: security.istio.io/v1beta1
+kind: PeerAuthentication
+metadata:
+  name: {{ include "rollout-app.fullname" . }}
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+spec:
+  # Apply to pods with this label
+  selector:
+    matchLabels:
+      app: "platform-app"
+
+  # STRICT: all traffic must use mTLS
+  # PERMISSIVE: allow both mTLS and plaintext (for backwards compatibility)
+  mtls:
+    mode: PERMISSIVE
+
+  # Optional: allow some ports to use plaintext (e.g., health checks)
+  portLevelMtls:
+    "8080":
+      mode: PERMISSIVE
+{{- end }}

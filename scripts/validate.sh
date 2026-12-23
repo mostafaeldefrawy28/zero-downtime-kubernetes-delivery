@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Credential-free static checks; does not access a cluster or registry.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+render_dir="$(mktemp -d)"
+trap 'rm -rf "$render_dir"' EXIT
+
+chart=helm/rollout-app
+for config in base bluegreen canary dev staging prod; do
+    flags=()
+    if [[ "$config" != base ]]; then flags=(-f "$chart/values-$config.yaml"); fi
+    helm lint "$chart" "${flags[@]}"
+    helm template rollout-app "$chart" "${flags[@]}" --namespace rollout-demo > "$render_dir/helm-$config.yaml"
+done
+for path in rollouts/blue-green rollouts/canary rollouts/canary-experiment gitops/argocd monitoring/prometheus; do
+    kubectl kustomize "$path" > "$render_dir/$(basename "$path").yaml"
+    printf 'Kustomize %s OK\n' "$path"
+done
+for script in scripts/*.sh; do bash -n "$script"; done
+shellcheck scripts/*.sh
+python3 - "$render_dir" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+root = Path('.')
+files = [p for p in [*root.rglob('*.yaml'), *root.rglob('*.yml')] if 'templates' not in p.parts and '.git' not in p.parts and '.venv' not in p.parts]
+files += list(Path(sys.argv[1]).glob('*.yaml'))
+for path in files:
+    for doc in yaml.safe_load_all(path.read_text()):
+        if isinstance(doc, dict) and doc.get('kind') == 'Application':
+            values = doc.get('spec', {}).get('source', {}).get('helm', {}).get('values')
+            if values:
+                yaml.safe_load(values)
+print(f'{len(files)} raw/rendered YAML files parsed')
+json.loads(Path('monitoring/grafana/dashboards/rollout-v1-v2-comparison.json').read_text())
+for name in ('helm-bluegreen.yaml', 'helm-canary.yaml'):
+    docs = [doc for doc in yaml.safe_load_all((Path(sys.argv[1]) / name).read_text()) if doc]
+    rollout = next(doc for doc in docs if doc['kind'] == 'Rollout')
+    services = {doc['metadata']['name']: doc for doc in docs if doc['kind'] == 'Service'}
+    strategy = rollout['spec']['strategy']
+    labels = rollout['spec']['template']['metadata']['labels']
+    for service in services.values():
+        assert all(labels.get(key) == value for key, value in service['spec']['selector'].items()), service['metadata']['name']
+    if 'canary' in strategy:
+        canary = strategy['canary']
+        assert all(len(step) == 1 for step in canary['steps'])
+        routing = canary['trafficRouting']['istio']['virtualService']
+        vs = next(doc for doc in docs if doc['kind'] == 'VirtualService' and doc['metadata']['name'] == routing['name'])
+        route = next(route for route in vs['spec']['http'] if route['name'] == routing['routes'][0])
+        assert {d['destination']['host'] for d in route['route']} == {canary['stableService'], canary['canaryService']}
+        assert sum(d['weight'] for d in route['route']) == 100
+    else:
+        assert all(strategy['blueGreen'][key] in services for key in ('activeService', 'previewService'))
+    print(f'{name}: strategy, selectors and routing references valid')
+PY
+(cd app && python3 -m unittest -v)

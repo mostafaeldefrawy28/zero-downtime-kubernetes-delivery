@@ -1,0 +1,19 @@
+{{- if .Values.configMap.enabled -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "rollout-app.fullname" . }}-config
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+  {{- with .Values.configMap.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  APP_ENVIRONMENT: {{ .Values.app.environment | quote }}
+  APP_GREETING: {{ .Values.app.greeting | quote }}
+  APP_EXTERNAL_API_URL: {{ .Values.app.externalApiUrl | quote }}
+  LOGGING_LEVEL: {{ .Values.logging.level | quote }}
+  LOGGING_FORMAT: {{ .Values.logging.format | quote }}
+{{- end }}

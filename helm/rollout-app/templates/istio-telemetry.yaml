@@ -1,0 +1,15 @@
+{{- if and .Values.istio.enabled .Values.istio.tracingEnabled }}
+apiVersion: telemetry.istio.io/v1alpha1
+kind: Telemetry
+metadata:
+  name: {{ include "rollout-app.fullname" . }}
+  namespace: {{ include "rollout-app.namespace" . }}
+spec:
+  selector:
+    matchLabels:
+      app: platform-app
+  tracing:
+  - providers:
+    - name: jaeger
+    randomSamplingPercentage: 10.0
+{{- end }}

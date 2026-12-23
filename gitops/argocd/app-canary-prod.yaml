@@ -1,0 +1,60 @@
+# Argo CD Application for Canary Deployment on Production Environment
+# More conservative settings for production
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rollout-app-canary-prod
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/mostafaeldefrawy28/zero-downtime-kubernetes-delivery.git
+    targetRevision: main
+    path: helm/rollout-app
+    helm:
+      releaseName: rollout-app
+      values: |
+        rollout:
+          strategy: canary
+        namespace:
+          create: true
+          name: rollout-demo-prod
+        image:
+          registry: "YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com"
+          repository: "zero-downtime-rollout-app"
+          tag: "v1"
+        app:
+          version: "v1"
+          environment: "production"
+        # Higher replica counts for production
+        replicaCount:
+          stable: 3
+          canary: 2
+      valueFiles:
+      - values.yaml
+      - values-canary.yaml
+      - values-prod.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rollout-demo-prod
+
+  syncPolicy:
+    # Manual sync for production - no auto-sync!
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  ignoreDifferences:
+  - group: argoproj.io
+    kind: Rollout
+    jsonPointers:
+    - /spec/replicas

@@ -1,0 +1,21 @@
+apiVersion: v2
+name: rollout-app
+description: Portable HTTP demo app with Argo Rollouts (blue-green and canary strategies) using Istio traffic splitting for zero-downtime deployments.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"
+keywords:
+  - argo-rollouts
+  - kubernetes
+  - blue-green
+  - canary
+  - istio
+  - zero-downtime
+  - progressive-delivery
+maintainers:
+  - name: Platform Team
+    email: platform-team@example.com
+home: https://github.com/mostafaeldefrawy28/zero-downtime-kubernetes-delivery
+sources:
+  - https://github.com/mostafaeldefrawy28/zero-downtime-kubernetes-delivery
+dependencies: []

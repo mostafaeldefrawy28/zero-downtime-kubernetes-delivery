@@ -1,0 +1,67 @@
+# Canary Strategy Override Values
+
+rollout:
+  strategy: "canary"
+
+  canary:
+    canaryService: "rollout-app-canary"
+    stableService: "rollout-app-stable"
+    scaleDownDelaySeconds: 300
+
+    steps:
+    # Step 1: Route 5% traffic to canary
+    - setWeight: 5
+      pause:
+        duration: 2m
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+
+    # Step 2: Route 20% traffic
+    - setWeight: 20
+      pause:
+        duration: 3m
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+
+    # Step 3: Route 50% traffic
+    - setWeight: 50
+      pause:
+        duration: 3m
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+
+    # Step 4: Route 100% traffic (complete promotion)
+    - setWeight: 100
+      analysis:
+        interval: 30s
+        threshold: 1
+        templates:
+        - name: "canary-analysis"
+
+replicaCount:
+  stable: 2
+  preview: 0                            # Not used in canary
+  canary: 1                             # Start with 1 canary pod
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# Longer soak time for canary to collect metrics
+app:
+  version: "v2"

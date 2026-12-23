@@ -1,0 +1,58 @@
+# Argo CD Application for Blue-Green Deployment on Dev Environment
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rollout-app-bluegreen-dev
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/mostafaeldefrawy28/zero-downtime-kubernetes-delivery.git
+    targetRevision: main
+    path: helm/rollout-app
+    helm:
+      releaseName: rollout-app
+      values: |
+        rollout:
+          strategy: bluegreen
+        namespace:
+          create: true
+          name: rollout-demo-dev
+        image:
+          registry: "YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com"
+          repository: "zero-downtime-rollout-app"
+          tag: "v1"
+        app:
+          version: "v1"
+          environment: "development"
+      valueFiles:
+      - values.yaml
+      - values-bluegreen.yaml
+      - values-dev.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rollout-demo-dev
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  # Ignore diffs for live objects
+  ignoreDifferences:
+  - group: argoproj.io
+    kind: Rollout
+    jsonPointers:
+    - /spec/replicas

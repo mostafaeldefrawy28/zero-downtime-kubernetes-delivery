@@ -1,0 +1,325 @@
+// Historical pipeline design for the former Spring Boot companion app. Adapt to the bundled Python service and review deployment gates before use.
+pipeline {
+  agent any
+
+  parameters {
+    string(name: 'ENVIRONMENT', defaultValue: 'staging', description: 'Environment: dev, staging, or prod')
+    string(name: 'VERSION', defaultValue: 'latest', description: 'Docker image tag version')
+    booleanParam(name: 'SKIP_TESTS', defaultValue: false, description: 'Skip unit and integration tests')
+    booleanParam(name: 'SKIP_SECURITY', defaultValue: false, description: 'Skip security scans (Trivy, SonarQube)')
+    booleanParam(name: 'AUTO_SYNC_ARGOCD', defaultValue: false, description: 'Auto-sync via Argo CD (only staging/prod)')
+  }
+
+  environment {
+    AWS_DEFAULT_REGION = 'us-east-1'
+    IMAGE_REGISTRY = credentials('ecr-registry')
+    IMAGE_REPOSITORY = credentials('ecr-repository')
+    DOCKER_BUILDKIT = '1'
+    KUBECONFIG = credentials('kubeconfig-rollout-demo')
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        checkout scm
+        script {
+          echo "✓ Repository checked out: ${GIT_BRANCH} @ ${GIT_COMMIT}"
+          sh 'git log -1 --oneline'
+        }
+      }
+    }
+
+    stage('Build & Test') {
+      parallel {
+        stage('Build Docker Image') {
+          steps {
+            script {
+              echo "Building Docker image: ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:${VERSION}"
+              sh '''
+                cd app
+                docker build \
+                  --build-arg BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ') \
+                  --build-arg VCS_REF=${GIT_COMMIT} \
+                  --build-arg VERSION=${VERSION} \
+                  -t ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:${VERSION} \
+                  -t ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:latest \
+                  .
+                docker images | grep ${IMAGE_REPOSITORY}
+              '''
+            }
+          }
+        }
+
+        stage('Unit Tests') {
+          when {
+            expression { !params.SKIP_TESTS }
+          }
+          steps {
+            script {
+              echo "Running unit tests..."
+              sh '''
+                cd app
+                ./mvnw clean test -DskipITs
+              '''
+            }
+          }
+        }
+
+        stage('Helm Validation') {
+          steps {
+            script {
+              echo "Validating Helm chart..."
+              sh '''
+                helm lint helm/rollout-app/
+                helm template rollout-app helm/rollout-app/ \
+                  --values helm/rollout-app/values-${ENVIRONMENT}.yaml \
+                  --namespace rollout-demo > /tmp/manifest.yaml
+                kubectl apply -f /tmp/manifest.yaml --dry-run=client
+                echo "✓ Helm chart valid"
+              '''
+            }
+          }
+        }
+      }
+    }
+
+    stage('Security Scanning') {
+      parallel {
+        stage('Image Scan (Trivy)') {
+          when {
+            expression { !params.SKIP_SECURITY }
+          }
+          steps {
+            script {
+              echo "Scanning Docker image with Trivy..."
+              sh '''
+                trivy image \
+                  --severity HIGH,CRITICAL \
+                  --exit-code 0 \
+                  --format json \
+                  --output trivy-report.json \
+                  ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:${VERSION} || true
+
+                # Summary
+                trivy image --severity HIGH,CRITICAL ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:${VERSION}
+              '''
+            }
+          }
+        }
+
+        stage('SAST (SonarQube)') {
+          when {
+            expression { !params.SKIP_SECURITY }
+          }
+          steps {
+            script {
+              echo "Running SonarQube analysis..."
+              withSonarQubeEnv('SonarQube') {
+                sh '''
+                  cd app
+                  ./mvnw sonar:sonar \
+                    -Dsonar.projectKey=rollout-app \
+                    -Dsonar.sources=src/main/java \
+                    -Dsonar.java.binaries=target/classes
+                '''
+              }
+            }
+          }
+        }
+
+        stage('Dependency Check') {
+          when {
+            expression { !params.SKIP_SECURITY }
+          }
+          steps {
+            script {
+              echo "Checking dependencies (OWASP)..."
+              sh '''
+                cd app
+                ./mvnw dependency-check:check -DfailBuildOnAnyDependencyVulnerability=false || true
+              '''
+            }
+          }
+        }
+      }
+    }
+
+    stage('Push to ECR') {
+      steps {
+        script {
+          echo "Authenticating with ECR..."
+          sh '''
+            aws ecr get-login-password --region ${AWS_DEFAULT_REGION} | \
+              docker login --username AWS --password-stdin ${IMAGE_REGISTRY}
+
+            echo "Pushing image: ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:${VERSION}"
+            docker push ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:${VERSION}
+            docker push ${IMAGE_REGISTRY}/${IMAGE_REPOSITORY}:latest
+
+            # Scan pushed image
+            aws ecr start-image-scan \
+              --repository-name ${IMAGE_REPOSITORY} \
+              --image-id imageTag=${VERSION} || true
+          '''
+        }
+      }
+    }
+
+    stage('Update GitOps') {
+      steps {
+        script {
+          echo "Updating Helm values with new image tag..."
+          sh '''
+            # Update image tag in values file
+            sed -i "s/tag: .*/tag: ${VERSION}/" helm/rollout-app/values-${ENVIRONMENT}.yaml
+
+            # Commit and push to Git
+            git config user.email "jenkins@example.com"
+            git config user.name "Jenkins CI"
+            git add helm/rollout-app/values-${ENVIRONMENT}.yaml
+            git commit -m "chore: update image tag to ${VERSION} for ${ENVIRONMENT}" || true
+            git push origin ${GIT_BRANCH}
+
+            echo "✓ GitOps repository updated"
+          '''
+        }
+      }
+    }
+
+    stage('Sync Argo CD') {
+      when {
+        expression { params.AUTO_SYNC_ARGOCD && (params.ENVIRONMENT == 'staging' || params.ENVIRONMENT == 'prod') }
+      }
+      steps {
+        script {
+          echo "Syncing Argo CD application..."
+          sh '''
+            # Wait for Argo CD to detect Git change
+            sleep 10
+
+            argocd app sync app-rollout-${ENVIRONMENT} \
+              --async \
+              --grpc-web
+
+            # Check sync status
+            argocd app wait app-rollout-${ENVIRONMENT} --sync --grpc-web
+
+            echo "✓ Argo CD synced successfully"
+          '''
+        }
+      }
+    }
+
+    stage('Deploy & Validate') {
+      steps {
+        script {
+          echo "Deploying to ${ENVIRONMENT} cluster..."
+          sh '''
+            kubectl config use-context rollout-demo-${ENVIRONMENT}
+            kubectl apply -f helm/rollout-app/namespace.yaml
+
+            helm upgrade --install rollout-app helm/rollout-app/ \
+              --namespace rollout-demo \
+              --values helm/rollout-app/values-${ENVIRONMENT}.yaml \
+              --values helm/rollout-app/values.yaml \
+              --wait \
+              --timeout 5m
+
+            echo "✓ Deployment successful"
+          '''
+        }
+      }
+    }
+
+    stage('Smoke Tests') {
+      steps {
+        script {
+          echo "Running smoke tests..."
+          sh '''
+            ./scripts/run-smoke-tests.sh
+
+            if [ $? -eq 0 ]; then
+              echo "✓ Smoke tests passed"
+            else
+              echo "✗ Smoke tests failed"
+              exit 1
+            fi
+          '''
+        }
+      }
+    }
+
+    stage('Monitor Rollout') {
+      steps {
+        script {
+          echo "Monitoring rollout progression..."
+          sh '''
+            timeout 300 kubectl argo rollouts get rollout-app -n rollout-demo -w || true
+
+            # Verify rollout healthy
+            PHASE=$(kubectl get rollout rollout-app -n rollout-demo -o jsonpath='{.status.phase}')
+            if [ "$PHASE" = "Healthy" ] || [ "$PHASE" = "Progressing" ]; then
+              echo "✓ Rollout is healthy"
+            else
+              echo "✗ Rollout phase: $PHASE"
+              exit 1
+            fi
+          '''
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      script {
+        echo "Pipeline execution completed."
+
+        // Collect reports
+        junit testResults: 'app/target/surefire-reports/*.xml', allowEmptyResults: true
+        publishHTML([
+          reportDir: 'app/target/site',
+          reportFiles: 'index.html',
+          reportName: 'Maven Report'
+        ])
+
+        // Archive logs
+        sh '''
+          mkdir -p build-artifacts
+          kubectl logs -n argo-rollouts -l app=argo-rollouts > build-artifacts/argo-rollouts.log || true
+          kubectl get rollout -n rollout-demo -o yaml > build-artifacts/rollout.yaml || true
+          kubectl get events -n rollout-demo > build-artifacts/events.log || true
+        '''
+        archiveArtifacts artifacts: 'build-artifacts/**,trivy-report.json', allowEmptyArchive: true
+      }
+    }
+
+    success {
+      script {
+        echo "✓ Pipeline succeeded: ${ENVIRONMENT} @ ${VERSION}"
+        // Send Slack notification
+        // slackSend(color: 'good', message: "Deployment successful: ${JOB_NAME} ${BUILD_NUMBER}")
+      }
+    }
+
+    failure {
+      script {
+        echo "✗ Pipeline failed. Initiating rollback..."
+        sh '''
+          kubectl rollout undo rollout/rollout-app -n rollout-demo || true
+          kubectl argo rollouts abort rollout-app -n rollout-demo || true
+        '''
+        // Send Slack notification
+        // slackSend(color: 'danger', message: "Deployment failed: ${JOB_NAME} ${BUILD_NUMBER}")
+      }
+    }
+
+    unstable {
+      echo "⚠ Pipeline unstable. Review warnings."
+    }
+
+    cleanup {
+      cleanWs()
+    }
+  }
+}

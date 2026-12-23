@@ -1,0 +1,89 @@
+{{- if .Values.smokeTestJob.enabled }}
+# Smoke Test Job
+# Runs health checks against the deployed service
+# Can be used for pre-promotion validation or post-promotion verification
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "rollout-app.fullname" . }}-smoke-test
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+    job-type: "smoke-test"
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 1
+  template:
+    spec:
+      serviceAccountName: {{ include "rollout-app.serviceAccountName" . }}
+      restartPolicy: Never
+      containers:
+      - name: smoke-test
+        image: curlimages/curl:8.12.1
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/sh
+        args:
+        - -c
+        - |
+          set -e
+
+          echo "=== Smoke Tests for {{ include "rollout-app.fullname" . }} ==="
+
+          SERVICE_NAME="{{ if eq .Values.rollout.strategy "bluegreen" }}{{ .Values.rollout.bluegreen.activeService }}{{ else }}{{ .Values.rollout.canary.stableService }}{{ end }}"
+          NAMESPACE="{{ include "rollout-app.namespace" . }}"
+          SERVICE_URL="http://$SERVICE_NAME.$NAMESPACE.svc.cluster.local:{{ .Values.service.port }}"
+
+          echo "Service URL: $SERVICE_URL"
+          echo ""
+
+          # Test 1: Service availability
+          echo "[1/5] Testing service availability..."
+          if curl -f -s "$SERVICE_URL/" > /dev/null; then
+            echo "✓ Service is available"
+          else
+            echo "✗ Service is NOT available"
+            exit 1
+          fi
+
+          # Test 2: Readiness probe
+          echo "[2/5] Testing readiness probe..."
+          if curl -f -s "$SERVICE_URL/actuator/health/readiness" | grep -q "UP\|status.*:.*\"UP\""; then
+            echo "✓ Readiness probe is passing"
+          else
+            echo "✗ Readiness probe is failing"
+            exit 1
+          fi
+
+          # Test 3: Liveness probe
+          echo "[3/5] Testing liveness probe..."
+          if curl -f -s "$SERVICE_URL/actuator/health/liveness" | grep -q "UP\|status.*:.*\"UP\""; then
+            echo "✓ Liveness probe is passing"
+          else
+            echo "✗ Liveness probe is failing"
+            exit 1
+          fi
+
+          # Test 4: Prometheus metrics
+          echo "[4/5] Testing Prometheus metrics..."
+          if curl -f -s "$SERVICE_URL/actuator/prometheus" | grep -q "platform_app_requests_total"; then
+            echo "✓ Prometheus metrics are available"
+          else
+            echo "✗ Prometheus metrics are NOT available"
+            exit 1
+          fi
+
+          # Test 5: Version endpoint
+          echo "[5/5] Testing version endpoint..."
+          VERSION=$(curl -s "$SERVICE_URL/" | grep -o '"version":[[:space:]]*"[^"]*"' | cut -d'"' -f4)
+          echo "  Current version: $VERSION"
+          if [ -n "$VERSION" ]; then
+            echo "✓ Version endpoint responding"
+          else
+            echo "✗ Version endpoint not responding"
+            exit 1
+          fi
+
+          echo ""
+          echo "=== All smoke tests passed! ==="
+{{- end }}

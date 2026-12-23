@@ -1,0 +1,139 @@
+# AnalysisTemplate for automated promotion and rollback decisions
+# Argo Rollouts queries Prometheus for these metrics at each step
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-analysis
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+spec:
+  metrics:
+  # Metric 1: HTTP 5xx Error Rate
+  # Fails if more than 0.5% of requests are returning 5xx errors
+  - name: error-rate
+    count: 3
+    interval: 30s
+    initialDelay: 30s
+    failureLimit: 2
+    successCondition: "len(result) > 0 && result[0] <= 0.005"
+    provider:
+      prometheus:
+        address: {{ .Values.monitoring.prometheusAddress | quote }}
+        query: |
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination",
+          response_code=~"5.."}[2m]))
+          /
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination"}[2m]))
+
+  # Metric 2: Request Success Rate
+  # Must maintain > 99.5% success rate
+  - name: success-rate
+    count: 3
+    interval: 30s
+    initialDelay: 30s
+    failureLimit: 2
+    successCondition: "len(result) > 0 && result[0] >= 0.995"
+    provider:
+      prometheus:
+        address: {{ .Values.monitoring.prometheusAddress | quote }}
+        query: |
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination",
+          response_code!~"5.."}[2m]))
+          /
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination"}[2m]))
+
+  # Metric 3: Request Latency (p95)
+  # Fails if p95 latency is > 1000ms
+  - name: latency-p95
+    count: 3
+    interval: 30s
+    initialDelay: 30s
+    failureLimit: 2
+    successCondition: "len(result) > 0 && result[0] <= 1000"
+    provider:
+      prometheus:
+        address: {{ .Values.monitoring.prometheusAddress | quote }}
+        query: |
+          histogram_quantile(0.95,
+            sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination"}[2m]))
+            by (le)
+          )
+
+  # Metric 4: Pod Restart Count
+  # Fails if any pod has restarted during the rollout
+  - name: pod-restart-rate
+    count: 3
+    interval: 30s
+    initialDelay: 30s
+    failureLimit: 1
+    successCondition: "len(result) > 0 && result[0] == 0"
+    provider:
+      prometheus:
+        address: {{ .Values.monitoring.prometheusAddress | quote }}
+        query: |
+          sum(increase(kube_pod_container_status_restarts_total{namespace="{{ include "rollout-app.namespace" . }}",
+          pod=~"{{ include "rollout-app.fullname" . }}-.*"}[5m]))
+
+  # Metric 5: Application Availability
+  # Fails if HTTP health check fails
+  - name: app-health
+    count: 3
+    interval: 60s
+    initialDelay: 30s
+    failureLimit: 1
+    successCondition: "len(result) > 0 && result[0] >= 1"
+    provider:
+      prometheus:
+        address: {{ .Values.monitoring.prometheusAddress | quote }}
+        query: |
+          min(up{service="{{ .Values.rollout.canary.canaryService }}",namespace="{{ include "rollout-app.namespace" . }}"})
+
+---
+# Additional AnalysisTemplate for smoke tests (blue-green)
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: smoke-tests
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+spec:
+  # Run smoke test job
+  metrics:
+  - name: smoke-test-job
+    provider:
+      job:
+        spec:
+          ttlSecondsAfterFinished: 300
+          template:
+            spec:
+              serviceAccountName: {{ include "rollout-app.serviceAccountName" . }}
+              restartPolicy: Never
+              containers:
+              - name: smoke-test
+                image: curlimages/curl:8.12.1
+                command:
+                - /bin/sh
+                args:
+                - -c
+                - |
+                  set -e
+
+                  # Test service availability
+                  echo "Testing service availability..."
+                  curl -f http://{{ .Values.rollout.bluegreen.previewService }}:{{ .Values.service.port }}/ || exit 1
+
+                  # Test readiness probe
+                  echo "Testing readiness probe..."
+                  curl -f http://{{ .Values.rollout.bluegreen.previewService }}:{{ .Values.service.port }}/actuator/health/readiness || exit 1
+
+                  # Test liveness probe
+                  echo "Testing liveness probe..."
+                  curl -f http://{{ .Values.rollout.bluegreen.previewService }}:{{ .Values.service.port }}/actuator/health/liveness || exit 1
+
+                  # Test metrics endpoint
+                  echo "Testing metrics endpoint..."
+                  curl -f http://{{ .Values.rollout.bluegreen.previewService }}:{{ .Values.service.port }}/actuator/prometheus | grep platform_app_requests_total || exit 1
+
+                  echo "All smoke tests passed!"

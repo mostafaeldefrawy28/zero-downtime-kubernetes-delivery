@@ -1,0 +1,73 @@
+# Prometheus Rules for Alerting
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: rollout-app-rules
+  namespace: monitoring
+  labels:
+    prometheus: kube-prometheus
+spec:
+  groups:
+  - name: rollout-app.rules
+    interval: 30s
+    rules:
+
+    # High HTTP Error Rate
+    - alert: HighErrorRate
+      expr: |
+        sum(rate(istio_requests_total{destination_service_namespace="rollout-demo",response_code=~"5.."}[5m]))
+        /
+        sum(rate(istio_requests_total{destination_service_namespace="rollout-demo"}[5m]))
+        > 0.05
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High error rate on {{ $labels.destination_service_name }}"
+        description: "Error rate is {{ $value | humanizePercentage }} for the last 5 minutes"
+
+    # High Latency (p95)
+    - alert: HighLatencyP95
+      expr: |
+        histogram_quantile(0.95,
+          sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace="rollout-demo"}[5m]))
+          by (le, destination_service_name)
+        ) > 1000
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "High p95 latency on {{ $labels.destination_service_name }}"
+        description: "P95 latency is {{ $value | humanize }}ms"
+
+    # Pod Restart Loop
+    - alert: PodRestartingTooOften
+      expr: |
+        increase(kube_pod_container_status_restarts_total{namespace="rollout-demo",pod=~"rollout-app-.*"}[1h]) > 5
+      labels:
+        severity: warning
+      annotations:
+        summary: "Pod {{ $labels.pod }} is restarting frequently"
+        description: "Pod has restarted {{ $value }} times in the last hour"
+
+    # Service Unavailable
+    - alert: ServiceDown
+      expr: |
+        up{job="platform-app",namespace="rollout-demo"} == 0
+      for: 2m
+      labels:
+        severity: critical
+      annotations:
+        summary: "Service {{ $labels.instance }} is down"
+        description: "Service has been down for more than 2 minutes"
+
+    # Canary Rollout Stuck
+    - alert: CanaryRolloutStuck
+      expr: |
+        increase(argo_rollout_phase_total{namespace="rollout-demo",phase="Progressing"}[10m]) == 0
+      for: 15m
+      labels:
+        severity: warning
+      annotations:
+        summary: "Canary rollout appears stuck"
+        description: "Rollout has not progressed for the last 15 minutes"

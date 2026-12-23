@@ -1,0 +1,57 @@
+# Argo CD Application for Canary Deployment on Staging Environment
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rollout-app-canary-staging
+  namespace: argocd
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    repoURL: https://github.com/mostafaeldefrawy28/zero-downtime-kubernetes-delivery.git
+    targetRevision: main
+    path: helm/rollout-app
+    helm:
+      releaseName: rollout-app
+      values: |
+        rollout:
+          strategy: canary
+        namespace:
+          create: true
+          name: rollout-demo-staging
+        image:
+          registry: "YOUR_AWS_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com"
+          repository: "zero-downtime-rollout-app"
+          tag: "v1"
+        app:
+          version: "v1"
+          environment: "staging"
+      valueFiles:
+      - values.yaml
+      - values-canary.yaml
+      - values-staging.yaml
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rollout-demo-staging
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+    - CreateNamespace=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 3m
+
+  ignoreDifferences:
+  - group: argoproj.io
+    kind: Rollout
+    jsonPointers:
+    - /spec/replicas

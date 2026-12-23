@@ -1,0 +1,26 @@
+# Stable Service - receives active traffic
+# In blue-green: points to active (blue or green)
+# In canary: points to stable version until canary is complete
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ if eq .Values.rollout.strategy "bluegreen" }}{{ .Values.rollout.bluegreen.activeService }}{{ else }}{{ .Values.rollout.canary.stableService }}{{ end }}
+  namespace: {{ include "rollout-app.namespace" . }}
+  labels:
+    {{- include "rollout-app.labels" . | nindent 4 }}
+    app: "platform-app"
+    version: "stable"
+  {{- with .Values.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  ports:
+  - port: {{ .Values.service.port }}
+    targetPort: {{ .Values.service.targetPort }}
+    protocol: TCP
+    name: http
+  selector:
+    app: "platform-app"
+  sessionAffinity: None

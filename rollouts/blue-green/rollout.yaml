@@ -1,0 +1,125 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rollout-demo
+  labels:
+    istio-injection: enabled
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rollout-bluegreen-demo-stable
+  namespace: rollout-demo
+spec:
+  selector:
+    app: demo-app
+  ports:
+  - port: 80
+    targetPort: 80
+    name: http
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rollout-bluegreen-demo-preview
+  namespace: rollout-demo
+spec:
+  selector:
+    app: demo-app
+  ports:
+  - port: 80
+    targetPort: 80
+    name: http
+  type: ClusterIP
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: rollout-bluegreen-demo
+  namespace: rollout-demo
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: demo-app
+
+  template:
+    metadata:
+      labels:
+        app: demo-app
+        version: v1
+    spec:
+      containers:
+      - name: demo-app
+        image: nginx:1.25-alpine
+        ports:
+        - containerPort: 80
+          name: http
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+
+  strategy:
+    blueGreen:
+      activeService: rollout-bluegreen-demo-stable
+      previewService: rollout-bluegreen-demo-preview
+      autoPromotionEnabled: false
+      autoPromotionSeconds: 600
+      scaleDownDelaySeconds: 300
+
+---
+# Optional: Istio VirtualService for traffic routing
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: rollout-bluegreen-demo
+  namespace: rollout-demo
+spec:
+  hosts:
+  - rollout-bluegreen-demo.local
+  http:
+  - route:
+    - destination:
+        host: rollout-bluegreen-demo-stable.rollout-demo.svc.cluster.local
+        port:
+          number: 80
+      weight: 100
+
+---
+# Optional: DestinationRule for advanced traffic policies
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: rollout-bluegreen-demo
+  namespace: rollout-demo
+spec:
+  host: rollout-bluegreen-demo-stable.rollout-demo.svc.cluster.local
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 1000
+      http:
+        http1MaxPendingRequests: 100
+    loadBalancer:
+      simple: ROUND_ROBIN

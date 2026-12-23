@@ -1,0 +1,199 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rollout-demo
+  labels:
+    istio-injection: enabled
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rollout-canary-demo-stable
+  namespace: rollout-demo
+spec:
+  selector:
+    app: demo-app
+  ports:
+  - port: 80
+    targetPort: 80
+    name: http
+  type: ClusterIP
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rollout-canary-demo-canary
+  namespace: rollout-demo
+spec:
+  selector:
+    app: demo-app
+  ports:
+  - port: 80
+    targetPort: 80
+    name: http
+  type: ClusterIP
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-analysis
+  namespace: rollout-demo
+spec:
+  metrics:
+  - name: success-rate
+    count: 3
+    interval: 30s
+    failureLimit: 2
+    successCondition: "result[0] > 0.99"
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          sum(rate(nginx_requests_total{status!~"5.."}[1m]))
+          /
+          sum(rate(nginx_requests_total[1m]))
+
+  - name: error-rate
+    count: 3
+    interval: 30s
+    failureLimit: 2
+    successCondition: "result[0] < 0.05"
+    provider:
+      prometheus:
+        address: http://prometheus:9090
+        query: |
+          sum(rate(nginx_requests_total{status=~"5.."}[1m]))
+          /
+          sum(rate(nginx_requests_total[1m]))
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: rollout-canary-demo
+  namespace: rollout-demo
+spec:
+  replicas: 2
+
+  selector:
+    matchLabels:
+      app: demo-app
+
+  template:
+    metadata:
+      labels:
+        app: demo-app
+        version: v1
+    spec:
+      containers:
+      - name: demo-app
+        image: nginx:1.25-alpine
+        ports:
+        - containerPort: 80
+          name: http
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 10
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 100m
+            memory: 128Mi
+
+  strategy:
+    canary:
+      stableService: rollout-canary-demo-stable
+      canaryService: rollout-canary-demo-canary
+
+      trafficRouting:
+        istio:
+          virtualService:
+            name: rollout-canary-demo
+            routes:
+            - canary-route
+      steps:
+      - setWeight: 5
+      - pause: {duration: 2m}
+      - analysis:
+          templates:
+          - templateName: canary-analysis
+      - setWeight: 20
+      - pause: {duration: 3m}
+      - analysis:
+          templates:
+          - templateName: canary-analysis
+      - setWeight: 50
+      - pause: {duration: 3m}
+      - analysis:
+          templates:
+          - templateName: canary-analysis
+      - setWeight: 100
+      - analysis:
+          templates:
+          - templateName: canary-analysis
+
+      scaleDownDelaySeconds: 300
+
+---
+# Istio VirtualService for traffic weight management
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: rollout-canary-demo
+  namespace: rollout-demo
+spec:
+  hosts:
+  - rollout-canary-demo.local
+  http:
+  - name: canary-route
+    route:
+    - destination:
+        host: rollout-canary-demo-stable
+        port:
+          number: 80
+      weight: 100
+    - destination:
+        host: rollout-canary-demo-canary
+        port:
+          number: 80
+      weight: 0
+    timeout: 30s
+    retries:
+      attempts: 3
+      perTryTimeout: 10s
+
+---
+# DestinationRule for advanced traffic policies
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: rollout-canary-demo
+  namespace: rollout-demo
+spec:
+  host: rollout-canary-demo-stable
+  trafficPolicy:
+    connectionPool:
+      tcp:
+        maxConnections: 1000
+      http:
+        http1MaxPendingRequests: 100
+    loadBalancer:
+      simple: ROUND_ROBIN
+    outlierDetection:
+      consecutive5xxErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
