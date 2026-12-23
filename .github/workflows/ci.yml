@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: azure/setup-helm@v5
+        with:
+          version: v3.16.2
+      - uses: azure/setup-kubectl@v5
+      - name: Install YAML parser
+        run: python -m pip install PyYAML==6.0.3
+      - name: Validate application, Helm and Kubernetes assets
+        run: bash scripts/validate.sh
