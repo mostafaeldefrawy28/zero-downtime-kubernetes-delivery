@@ -1,0 +1,438 @@
+Client Version: v1.36.1
+Kustomize Version: v5.8.1
+Server Version: v1.35.1
+ kubectl-argo-rollouts: v1.11.0+4087e5c
+2026-12-26T00:39:46.276790+00:00 Healthy d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✔ Healthy
+Strategy:        Canary
+  Step:          4/4
+  SetWeight:     100
+  ActualWeight:  100
+Images:          zero-downtime-rollout-app:v1 (stable)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       2
+  Ready:         2
+  Available:     2
+
+NAME                                    KIND        STATUS     AGE  INFO
+⟳ rollout-app                           Rollout     ✔ Healthy  65s
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd           ReplicaSet  ✔ Healthy  65s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl  Pod         ✔ Running  64s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh  Pod         ✔ Running  64s  ready:1/1
+
+2026-12-26T00:39:46.971339+00:00 Deploying v2-bad with app.errorRate=1
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Sat Dec 26 02:39:47 2026
+NAMESPACE: rollout-mesh
+STATUS: deployed
+REVISION: 2
+TEST SUITE: None
+
+2026-12-26T00:39:50.064248+00:00 Progressing d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ◌ Progressing
+Message:         more replicas need to be updated
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     50
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND        STATUS         AGE  INFO
+⟳ rollout-app                            Rollout     ◌ Progressing  69s
+├──# revision:2
+│  └──⧉ rollout-app-776b6b575b           ReplicaSet  ◌ Progressing  1s   canary
+│     └──□ rollout-app-776b6b575b-6l2s4  Pod         ◌ Init:1/2     1s   ready:0/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  ✔ Healthy      69s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod         ✔ Running      68s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod         ✔ Running      68s  ready:1/1
+
+2026-12-26T00:40:02.656370+00:00 Paused d87dbb5fd [('rollout-app-stable', 50), ('rollout-app-canary', 50)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ॥ Paused
+Message:         CanaryPauseStep
+Strategy:        Canary
+  Step:          1/4
+  SetWeight:     50
+  ActualWeight:  50
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND        STATUS     AGE  INFO
+⟳ rollout-app                            Rollout     ॥ Paused   82s
+├──# revision:2
+│  └──⧉ rollout-app-776b6b575b           ReplicaSet  ✔ Healthy  14s  canary
+│     └──□ rollout-app-776b6b575b-6l2s4  Pod         ✔ Running  14s  ready:1/1
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet  ✔ Healthy  82s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod         ✔ Running  81s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod         ✔ Running  81s  ready:1/1
+
+2026-12-26T00:40:31.814830+00:00 Progressing d87dbb5fd [('rollout-app-stable', 50), ('rollout-app-canary', 50)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ◌ Progressing
+Message:         more replicas need to be updated
+Strategy:        Canary
+  Step:          2/4
+  SetWeight:     50
+  ActualWeight:  50
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS         AGE   INFO
+⟳ rollout-app                            Rollout      ◌ Progressing  111s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy      43s   canary
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running      43s   ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ◌ Running      5s
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy      111s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running      110s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running      110s  ready:1/1
+
+2026-12-26T00:40:32.800822+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running []
+2026-12-26T00:40:38.409911+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running []
+2026-12-26T00:40:43.931376+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running []
+2026-12-26T00:40:49.527229+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running []
+2026-12-26T00:40:55.134558+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running []
+2026-12-26T00:41:00.721159+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 1), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 1), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:06.262896+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 1), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 1), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:11.801096+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 1), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 1), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:17.335672+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 1), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 1), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:22.900796+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 1), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 1), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:28.705167+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 2), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 2), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:34.397323+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 2), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 2), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:40.056393+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 2), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 2), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:45.606606+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 2), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 2), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:51.175824+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 2), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 2), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:41:56.841205+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Running [('app-health', 'Running', 0), ('success-rate', 'Running', 2), ('latency-p95', 'Running', 0), ('error-rate', 'Running', 2), ('pod-restart-rate', 'Running', 0)]
+2026-12-26T00:42:03.273351+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS      AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded  3m23s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy   2m15s  canary,delay:22s
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running   2m15s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed    97s    ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy   3m23s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running   3m22s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running   3m22s  ready:1/1
+
+2026-12-26T00:42:04.770884+00:00 AnalysisRun rollout-app-776b6b575b-2-2 Failed [('app-health', 'Successful', 0), ('success-rate', 'Failed', 3), ('latency-p95', 'Successful', 0), ('error-rate', 'Failed', 3), ('pod-restart-rate', 'Successful', 0)]
+2026-12-26T00:42:05.645200+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS      AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded  3m25s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy   2m17s  canary,delay:20s
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running   2m17s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed    99s    ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy   3m25s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running   3m24s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running   3m24s  ready:1/1
+
+2026-12-26T00:42:10.401434+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS      AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded  3m30s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy   2m22s  canary,delay:15s
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running   2m22s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed    104s   ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy   3m30s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running   3m29s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running   3m29s  ready:1/1
+
+2026-12-26T00:42:15.217528+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS      AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded  3m35s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy   2m27s  canary,delay:10s
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running   2m27s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed    109s   ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy   3m35s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running   3m34s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running   3m34s  ready:1/1
+
+2026-12-26T00:42:19.824698+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS      AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded  3m39s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy   2m31s  canary,delay:6s
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running   2m31s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed    113s   ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy   3m39s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running   3m38s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running   3m38s  ready:1/1
+
+2026-12-26T00:42:24.265166+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+                 zero-downtime-rollout-app:v2-bad (canary)
+Replicas:
+  Desired:       2
+  Current:       3
+  Updated:       1
+  Ready:         3
+  Available:     3
+
+NAME                                     KIND         STATUS      AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded  3m44s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   ✔ Healthy   2m36s  canary,delay:1s
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ✔ Running   2m36s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed    118s   ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy   3m44s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running   3m43s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running   3m43s  ready:1/1
+
+2026-12-26T00:42:28.897436+00:00 Degraded d87dbb5fd [('rollout-app-stable', 100), ('rollout-app-canary', 0)]
+Name:            rollout-app
+Namespace:       rollout-mesh
+Status:          ✖ Degraded
+Message:         RolloutAborted: Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+Strategy:        Canary
+  Step:          0/4
+  SetWeight:     0
+  ActualWeight:  0
+Images:          zero-downtime-rollout-app:v1 (stable)
+Replicas:
+  Desired:       2
+  Current:       2
+  Updated:       0
+  Ready:         2
+  Available:     2
+
+NAME                                     KIND         STATUS         AGE    INFO
+⟳ rollout-app                            Rollout      ✖ Degraded     3m48s
+├──# revision:2
+│  ├──⧉ rollout-app-776b6b575b           ReplicaSet   • ScaledDown   2m40s  canary,delay:passed
+│  │  └──□ rollout-app-776b6b575b-6l2s4  Pod          ◌ Terminating  2m40s  ready:1/1
+│  └──α rollout-app-776b6b575b-2-2       AnalysisRun  ✖ Failed       2m2s   ✔ 8,✖ 6
+└──# revision:1
+   └──⧉ rollout-app-d87dbb5fd            ReplicaSet   ✔ Healthy      3m48s  stable
+      ├──□ rollout-app-d87dbb5fd-p8swl   Pod          ✔ Running      3m47s  ready:1/1
+      └──□ rollout-app-d87dbb5fd-rqxqh   Pod          ✔ Running      3m47s  ready:1/1
+
+Controller events
+REASON                   MESSAGE
+RolloutUpdated           Rollout updated to revision 1
+NoPods                   No matching pods found
+RolloutAddedToInformer   Rollout resource added to informer: rollout-mesh/rollout-app
+RolloutNotCompleted      Rollout not completed, started update to revision 1 (d87dbb5fd)
+NewReplicaSetCreated     Created ReplicaSet rollout-app-d87dbb5fd (revision 1)
+Scheduled                Successfully assigned rollout-mesh/rollout-app-d87dbb5fd-p8swl to codex-round6-evidence
+Scheduled                Successfully assigned rollout-mesh/rollout-app-d87dbb5fd-rqxqh to codex-round6-evidence
+RolloutCompleted         Rollout completed update to revision 1 (d87dbb5fd): Initial deploy
+SuccessfulCreate         Created pod: rollout-app-d87dbb5fd-rqxqh
+SuccessfulCreate         Created pod: rollout-app-d87dbb5fd-p8swl
+ScalingReplicaSet        Scaled up ReplicaSet rollout-app-d87dbb5fd (revision 1) from 0 to 2
+Started                  Container started
+Created                  Container created
+Started                  Container started
+Created                  Container created
+Pulled                   Container image "docker.io/istio/proxyv2:1.32.2" already present on machine and can be accessed by the pod
+Pulled                   Container image "docker.io/istio/proxyv2:1.32.2" already present on machine and can be accessed by the pod
+Started                  Container started
+Started                  Container started
+Created                  Container created
+Pulled                   Container image "docker.io/istio/proxyv2:1.32.2" already present on machine and can be accessed by the pod
+Created                  Container created
+Pulled                   Container image "docker.io/istio/proxyv2:1.32.2" already present on machine and can be accessed by the pod
+Started                  Container started
+Created                  Container created
+Pulled                   Container image "zero-downtime-rollout-app:v1" already present on machine and can be accessed by the pod
+Pulled                   Container image "zero-downtime-rollout-app:v1" already present on machine and can be accessed by the pod
+Created                  Container created
+Started                  Container started
+Unhealthy                Readiness probe failed: HTTP probe failed with statuscode: 500
+Unhealthy                Readiness probe failed: HTTP probe failed with statuscode: 500
+TrafficWeightUpdated     Traffic weight updated to 0
+SwitchService            Switched selector for service 'rollout-app-canary' from '' to 'd87dbb5fd'
+SwitchService            Switched selector for service 'rollout-app-stable' from '' to 'd87dbb5fd'
+Scheduled                Successfully assigned rollout-mesh/rollout-app-776b6b575b-6l2s4 to codex-round6-evidence
+SuccessfulCreate         Created pod: rollout-app-776b6b575b-6l2s4
+ScalingReplicaSet        Scaled up ReplicaSet rollout-app-776b6b575b (revision 2) from 0 to 1
+TrafficWeightUpdated     Traffic weight updated
+RolloutNotCompleted      Rollout not completed, started update to revision 2 (776b6b575b)
+NewReplicaSetCreated     Created ReplicaSet rollout-app-776b6b575b (revision 2)
+RolloutUpdated           Rollout updated to revision 2
+Pulled                   Container image "docker.io/istio/proxyv2:1.32.2" already present on machine and can be accessed by the pod
+Started                  Container started
+Created                  Container created
+Pulled                   Container image "docker.io/istio/proxyv2:1.32.2" already present on machine and can be accessed by the pod
+Created                  Container created
+Started                  Container started
+Created                  Container created
+Pulled                   Container image "zero-downtime-rollout-app:v2-bad" already present on machine and can be accessed by the pod
+Started                  Container started
+Unhealthy                Readiness probe failed: HTTP probe failed with statuscode: 500
+RolloutStepCompleted     Rollout step 1/4 completed (setWeight: 50)
+SwitchService            Switched selector for service 'rollout-app-canary' from 'd87dbb5fd' to '776b6b575b'
+TrafficWeightUpdated     Traffic weight updated from 0 to 50
+Updated VirtualService   VirtualService `rollout-app` set to desiredWeight '50'
+RolloutPaused            Rollout is paused (CanaryPauseStep)
+AnalysisRunRunning       Step Analysis Run 'rollout-app-776b6b575b-2-2' Status New: 'Running' Previous: ''
+RolloutStepCompleted     Rollout step 2/4 completed (pause: 30s)
+RolloutResumed           Rollout is resumed
+MetricSuccessful         Metric 'pod-restart-rate' Completed. Result: Successful
+SwitchService            Switched selector for service 'rollout-app-canary' from '776b6b575b' to 'd87dbb5fd'
+AnalysisRunFailed        Analysis Completed. Result: Failed
+MetricFailed             Metric 'error-rate' Completed. Result: Failed
+MetricSuccessful         Metric 'app-health' Completed. Result: Successful
+MetricSuccessful         Metric 'latency-p95' Completed. Result: Successful
+TrafficWeightUpdated     Traffic weight updated from 50 to 0
+Updated VirtualService   VirtualService `rollout-app` set to desiredWeight '0'
+MetricFailed             Metric 'success-rate' Completed. Result: Failed
+AnalysisRunFailed        Step Analysis Run 'rollout-app-776b6b575b-2-2' Status New: 'Failed' Previous: 'Running'
+RolloutAborted           Rollout aborted update to revision 2: Step-based analysis phase error/failed: Metric "error-rate" assessed Failed due to failed (3) > failureLimit (2)
+SuccessfulDelete         Deleted pod: rollout-app-776b6b575b-6l2s4
+Killing                  Stopping container istio-proxy
+Killing                  Stopping container platform-app
+
+2026-12-26T00:42:30.030726+00:00 Recovery probes
+2026-12-26T00:42:30.046545+00:00 200 v1
+2026-12-26T00:42:30.314580+00:00 200 v1
+2026-12-26T00:42:30.585743+00:00 200 v1
+2026-12-26T00:42:30.854009+00:00 200 v1
+2026-12-26T00:42:31.124754+00:00 200 v1
+2026-12-26T00:42:31.399014+00:00 200 v1
+2026-12-26T00:42:31.672148+00:00 200 v1
+2026-12-26T00:42:31.945205+00:00 200 v1
+2026-12-26T00:42:32.217971+00:00 200 v1
+2026-12-26T00:42:32.485250+00:00 200 v1
+2026-12-26T00:42:32.751735+00:00 200 v1
+2026-12-26T00:42:33.023994+00:00 200 v1
+2026-12-26T00:42:33.300024+00:00 200 v1
+2026-12-26T00:42:33.580846+00:00 200 v1
+2026-12-26T00:42:33.850555+00:00 200 v1
+2026-12-26T00:42:34.118445+00:00 200 v1
+2026-12-26T00:42:34.388718+00:00 200 v1
+2026-12-26T00:42:34.660596+00:00 200 v1
+2026-12-26T00:42:34.935340+00:00 200 v1
+2026-12-26T00:42:35.202282+00:00 200 v1
+Observed HTTP responses Counter({(200, 'v1'): 420, (500, 'v2-bad'): 281})

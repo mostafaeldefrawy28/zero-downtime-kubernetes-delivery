@@ -6,7 +6,7 @@ render_dir="$(mktemp -d)"
 trap 'rm -rf "$render_dir"' EXIT
 
 chart=helm/rollout-app
-for config in base bluegreen canary dev staging prod local-canary; do
+for config in base bluegreen canary dev staging prod local-canary istio-lab; do
     flags=()
     if [[ "$config" != base ]]; then flags=(-f "$chart/values-$config.yaml"); fi
     helm lint "$chart" "${flags[@]}"
@@ -36,7 +36,7 @@ for path in files:
                 yaml.safe_load(values)
 print(f'{len(files)} raw/rendered YAML files parsed')
 json.loads(Path('monitoring/grafana/dashboards/rollout-v1-v2-comparison.json').read_text())
-for name in ('helm-bluegreen.yaml', 'helm-canary.yaml'):
+for name in ('helm-bluegreen.yaml', 'helm-canary.yaml', 'helm-istio-lab.yaml'):
     docs = [doc for doc in yaml.safe_load_all((Path(sys.argv[1]) / name).read_text()) if doc]
     rollout = next(doc for doc in docs if doc['kind'] == 'Rollout')
     services = {doc['metadata']['name']: doc for doc in docs if doc['kind'] == 'Service'}
@@ -52,6 +52,18 @@ for name in ('helm-bluegreen.yaml', 'helm-canary.yaml'):
         route = next(route for route in vs['spec']['http'] if route['name'] == routing['routes'][0])
         assert {d['destination']['host'] for d in route['route']} == {canary['stableService'], canary['canaryService']}
         assert sum(d['weight'] for d in route['route']) == 100
+        templates = {d['metadata']['name']: d for d in docs if d['kind'] == 'AnalysisTemplate'}
+        for step in canary['steps']:
+            for ref in step.get('analysis', {}).get('templates', []):
+                assert ref['templateName'] in templates
+        if name == 'helm-istio-lab.yaml':
+            metrics = templates['canary-analysis']['spec']['metrics']
+            for metric in metrics:
+                query = metric['provider']['prometheus']['query']
+                if 'istio_' in query:
+                    assert f'destination_canonical_revision="{labels["version"]}"' in query
+            assert services[canary['canaryService']]['metadata']['annotations']['prometheus.io/path'] == '/actuator/prometheus'
+
     else:
         assert all(strategy['blueGreen'][key] in services for key in ('activeService', 'previewService'))
     print(f'{name}: strategy, selectors and routing references valid')
