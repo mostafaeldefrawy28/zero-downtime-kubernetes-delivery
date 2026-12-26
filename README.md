@@ -86,7 +86,7 @@ The bundled app can be built with `IMAGE_REGISTRY= bash scripts/build-image.sh v
 
 ## Status and evidence
 
-GitHub Actions runs local application tests, Helm lint/template across seven configurations (including the basic local canary), Kustomize builds, ShellCheck, raw/rendered YAML and dashboard JSON checks. See [verification status](PROJECT-CHECKLIST.md) for the validation record.
+GitHub Actions runs local application tests, Helm lint/template across eight configurations (including the basic local canary), Kustomize builds, ShellCheck, raw/rendered YAML and dashboard JSON checks. See [verification status](PROJECT-CHECKLIST.md) for the validation record.
 
 ### Verified local canary — December 23, 2026
 
@@ -100,7 +100,11 @@ A dedicated Minikube v1.38.1 cluster (Kubernetes v1.35.1) ran Argo Rollouts v1.1
 
 ![Actual Argo Rollouts dashboard after restoring v2-good](docs/evidence/argo-rollout-restored.png)
 
-See the [reproduction guide](docs/evidence/README.md) and [captured CLI output](docs/evidence/manual-canary-rollout.txt) for the actual commands and states. This demonstrates manual basic-canary promotion and recovery. Istio-weighted request routing, live metric-based automated rollback, a measured zero-downtime outcome and EKS deployment remain unverified.
+See the [reproduction guide](docs/evidence/README.md) and [captured CLI output](docs/evidence/manual-canary-rollout.txt) for the actual commands and states. This demonstrates manual basic-canary promotion and recovery. The separate [Istio experiment](docs/evidence/istio/README.md) verified automated traffic recovery on a local cluster. Continuous availability and EKS deployment require separate evidence.
+
+### Istio analysis-driven rollback — December 26, 2026
+
+In the [local mesh experiment](docs/evidence/istio/README.md), the ingress gateway routed requests to both versions at a configured 50/50 split. The injected bad candidate returned HTTP 500. Three failed error-rate measurements triggered an Argo Rollouts abort, and the VirtualService returned to 100% stable traffic without an operator abort command. All 20 follow-up probes returned HTTP 200 from v1. The controller marked the failed rollout Degraded while serving the original stable ReplicaSet.
 
 ## Design decisions & trade-offs
 
@@ -112,7 +116,7 @@ See the [reproduction guide](docs/evidence/README.md) and [captured CLI output](
 
 ## What I would do next
 
-- Extend the verified manual canary experiment to Istio traffic routing and Prometheus AnalysisRuns for automated failure decisions.
+- Exercise the full staged Istio rollout with a healthy candidate and repeat the failed-candidate analysis under sustained load.
 - Generate repeatable request traffic and record observed errors, latency and recovery during the experiments.
 - Adapt the example delivery pipelines to the bundled app and test an immutable image promotion through Argo CD.
 
