@@ -122,6 +122,8 @@ In the [local mesh experiment](docs/evidence/istio/README.md), the ingress gatew
 
 ## Guides
 
+- [Continuous k6 load during an Istio canary promotion and abort](docs/evidence/k6/README.md)
+
 - [Architecture](docs/architecture.md)
 - [Blue-green](docs/blue-green.md) and [canary](docs/canary.md) strategies
 - [Argo Rollouts](docs/argo-rollouts.md) and [Istio](docs/istio-traffic-splitting.md)

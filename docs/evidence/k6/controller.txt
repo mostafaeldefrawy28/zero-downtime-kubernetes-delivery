@@ -1,0 +1,38 @@
+1798245887310 deploy-v2-good Healthy [100, 0] d87dbb5fd
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Sat Dec 26 02:44:48 2026
+NAMESPACE: rollout-load
+STATUS: deployed
+REVISION: 2
+TEST SUITE: None
+
+1798245902170 healthy-canary Paused [50, 50] d87dbb5fd
+1798245920803 promote Paused [50, 50] d87dbb5fd
+rollout 'rollout-app' promoted
+
+1798245932323 promoted Healthy [100, 0] 75445658f5
+1798245947947 deploy-v2-bad Healthy [100, 0] 75445658f5
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Sat Dec 26 02:45:49 2026
+NAMESPACE: rollout-load
+STATUS: deployed
+REVISION: 3
+TEST SUITE: None
+
+1798245978901 failing-canary Paused [50, 50] 75445658f5
+1798245997460 abort Paused [50, 50] 75445658f5
+rollout 'rollout-app' aborted
+
+1798245999482 stable-route-restored Degraded [100, 0] 75445658f5
+1798246010240 restore-spec Degraded [100, 0] 75445658f5
+Release "rollout-app" has been upgraded. Happy Helming!
+NAME: rollout-app
+LAST DEPLOYED: Sat Dec 26 02:46:52 2026
+NAMESPACE: rollout-load
+STATUS: deployed
+REVISION: 4
+TEST SUITE: None
+
+1798246014827 recovered Healthy [100, 0] 75445658f5

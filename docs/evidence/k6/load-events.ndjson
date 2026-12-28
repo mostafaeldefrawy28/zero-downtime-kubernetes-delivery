@@ -1,0 +1,10 @@
+{"started_ms": 1798245887310, "stage": "deploy-v2-good", "phase": "Healthy", "weights": [100, 0], "stable": "d87dbb5fd"}
+{"started_ms": 1798245902170, "stage": "healthy-canary", "phase": "Paused", "weights": [50, 50], "stable": "d87dbb5fd"}
+{"started_ms": 1798245920803, "stage": "promote", "phase": "Paused", "weights": [50, 50], "stable": "d87dbb5fd"}
+{"started_ms": 1798245932323, "stage": "promoted", "phase": "Healthy", "weights": [100, 0], "stable": "75445658f5"}
+{"started_ms": 1798245947947, "stage": "deploy-v2-bad", "phase": "Healthy", "weights": [100, 0], "stable": "75445658f5"}
+{"started_ms": 1798245978901, "stage": "failing-canary", "phase": "Paused", "weights": [50, 50], "stable": "75445658f5"}
+{"started_ms": 1798245997460, "stage": "abort", "phase": "Paused", "weights": [50, 50], "stable": "75445658f5"}
+{"started_ms": 1798245999482, "stage": "stable-route-restored", "phase": "Degraded", "weights": [100, 0], "stable": "75445658f5"}
+{"started_ms": 1798246010240, "stage": "restore-spec", "phase": "Degraded", "weights": [100, 0], "stable": "75445658f5"}
+{"started_ms": 1798246014827, "stage": "recovered", "phase": "Healthy", "weights": [100, 0], "stable": "75445658f5"}
