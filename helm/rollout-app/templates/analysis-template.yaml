@@ -21,10 +21,10 @@ spec:
       prometheus:
         address: {{ .Values.monitoring.prometheusAddress | quote }}
         query: |
-          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination",
-          response_code=~"5.."}[2m]))
+          (sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",destination_canonical_revision="{{ .Values.app.version }}",reporter="destination",
+          response_code=~"5.."}[2m])) or vector(0))
           /
-          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination"}[2m]))
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",destination_canonical_revision="{{ .Values.app.version }}",reporter="destination"}[2m]))
 
   # Metric 2: Request Success Rate
   # Must maintain > 99.5% success rate
@@ -38,10 +38,10 @@ spec:
       prometheus:
         address: {{ .Values.monitoring.prometheusAddress | quote }}
         query: |
-          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination",
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",destination_canonical_revision="{{ .Values.app.version }}",reporter="destination",
           response_code!~"5.."}[2m]))
           /
-          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination"}[2m]))
+          sum(rate(istio_requests_total{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",destination_canonical_revision="{{ .Values.app.version }}",reporter="destination"}[2m]))
 
   # Metric 3: Request Latency (p95)
   # Fails if p95 latency is > 1000ms
@@ -56,7 +56,7 @@ spec:
         address: {{ .Values.monitoring.prometheusAddress | quote }}
         query: |
           histogram_quantile(0.95,
-            sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",reporter="destination"}[2m]))
+            sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace="{{ include "rollout-app.namespace" . }}",destination_service_name="{{ .Values.rollout.canary.canaryService }}",destination_canonical_revision="{{ .Values.app.version }}",reporter="destination"}[2m]))
             by (le)
           )
 

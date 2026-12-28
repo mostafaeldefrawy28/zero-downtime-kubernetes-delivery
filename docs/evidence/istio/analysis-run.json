@@ -1,0 +1,258 @@
+{
+  "name": "rollout-app-776b6b575b-2-2",
+  "spec": {
+    "metrics": [
+      {
+        "count": 3,
+        "failureLimit": 2,
+        "initialDelay": "30s",
+        "interval": "30s",
+        "name": "error-rate",
+        "provider": {
+          "prometheus": {
+            "address": "http://prometheus.observability.svc.cluster.local:9090",
+            "authentication": {
+              "basicAuth": {},
+              "oauth2": {},
+              "sigv4": {}
+            },
+            "query": "(sum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\",\nresponse_code=~\"5..\"}[2m])) or vector(0))\n/\nsum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\"}[2m]))\n"
+          }
+        },
+        "successCondition": "len(result) > 0 && result[0] <= 0.005"
+      },
+      {
+        "count": 3,
+        "failureLimit": 2,
+        "initialDelay": "30s",
+        "interval": "30s",
+        "name": "success-rate",
+        "provider": {
+          "prometheus": {
+            "address": "http://prometheus.observability.svc.cluster.local:9090",
+            "authentication": {
+              "basicAuth": {},
+              "oauth2": {},
+              "sigv4": {}
+            },
+            "query": "sum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\",\nresponse_code!~\"5..\"}[2m]))\n/\nsum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\"}[2m]))\n"
+          }
+        },
+        "successCondition": "len(result) > 0 && result[0] >= 0.995"
+      },
+      {
+        "count": 3,
+        "failureLimit": 2,
+        "initialDelay": "30s",
+        "interval": "30s",
+        "name": "latency-p95",
+        "provider": {
+          "prometheus": {
+            "address": "http://prometheus.observability.svc.cluster.local:9090",
+            "authentication": {
+              "basicAuth": {},
+              "oauth2": {},
+              "sigv4": {}
+            },
+            "query": "histogram_quantile(0.95,\n  sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\"}[2m]))\n  by (le)\n)\n"
+          }
+        },
+        "successCondition": "len(result) > 0 && result[0] <= 1000"
+      },
+      {
+        "count": 3,
+        "failureLimit": 1,
+        "initialDelay": "30s",
+        "interval": "30s",
+        "name": "pod-restart-rate",
+        "provider": {
+          "prometheus": {
+            "address": "http://prometheus.observability.svc.cluster.local:9090",
+            "authentication": {
+              "basicAuth": {},
+              "oauth2": {},
+              "sigv4": {}
+            },
+            "query": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"rollout-mesh\",\npod=~\"rollout-app-.*\"}[5m]))\n"
+          }
+        },
+        "successCondition": "len(result) > 0 && result[0] == 0"
+      },
+      {
+        "count": 3,
+        "failureLimit": 1,
+        "initialDelay": "30s",
+        "interval": "60s",
+        "name": "app-health",
+        "provider": {
+          "prometheus": {
+            "address": "http://prometheus.observability.svc.cluster.local:9090",
+            "authentication": {
+              "basicAuth": {},
+              "oauth2": {},
+              "sigv4": {}
+            },
+            "query": "min(up{service=\"rollout-app-canary\",namespace=\"rollout-mesh\"})\n"
+          }
+        },
+        "successCondition": "len(result) > 0 && result[0] >= 1"
+      }
+    ]
+  },
+  "status": {
+    "completedAt": "2026-12-26T00:41:57Z",
+    "dryRunSummary": {},
+    "message": "Metric \"error-rate\" assessed Failed due to failed (3) > failureLimit (2)",
+    "metricResults": [
+      {
+        "consecutiveSuccess": 2,
+        "count": 2,
+        "measurements": [
+          {
+            "finishedAt": "2026-12-26T00:40:57Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:40:57Z",
+            "value": "[1]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:57Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:41:57Z",
+            "value": "[1]"
+          }
+        ],
+        "metadata": {
+          "ResolvedPrometheusQuery": "min(up{service=\"rollout-app-canary\",namespace=\"rollout-mesh\"})\n"
+        },
+        "name": "app-health",
+        "phase": "Successful",
+        "successful": 2
+      },
+      {
+        "count": 3,
+        "failed": 3,
+        "measurements": [
+          {
+            "finishedAt": "2026-12-26T00:40:57Z",
+            "phase": "Failed",
+            "startedAt": "2026-12-26T00:40:57Z",
+            "value": "[0.023476358541613705]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:27Z",
+            "phase": "Failed",
+            "startedAt": "2026-12-26T00:41:27Z",
+            "value": "[0.02559513152445438]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:57Z",
+            "phase": "Failed",
+            "startedAt": "2026-12-26T00:41:57Z",
+            "value": "[0.026789755614530678]"
+          }
+        ],
+        "metadata": {
+          "ResolvedPrometheusQuery": "sum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\",\nresponse_code!~\"5..\"}[2m]))\n/\nsum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\"}[2m]))\n"
+        },
+        "name": "success-rate",
+        "phase": "Failed"
+      },
+      {
+        "consecutiveSuccess": 3,
+        "count": 3,
+        "measurements": [
+          {
+            "finishedAt": "2026-12-26T00:40:57Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:40:57Z",
+            "value": "[4.34623330594914]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:27Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:41:27Z",
+            "value": "[4.355434104985864]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:57Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:41:57Z",
+            "value": "[4.4362142329200385]"
+          }
+        ],
+        "metadata": {
+          "ResolvedPrometheusQuery": "histogram_quantile(0.95,\n  sum(rate(istio_request_duration_milliseconds_bucket{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\"}[2m]))\n  by (le)\n)\n"
+        },
+        "name": "latency-p95",
+        "phase": "Successful",
+        "successful": 3
+      },
+      {
+        "count": 3,
+        "failed": 3,
+        "measurements": [
+          {
+            "finishedAt": "2026-12-26T00:40:57Z",
+            "phase": "Failed",
+            "startedAt": "2026-12-26T00:40:57Z",
+            "value": "[0.9765236414583863]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:27Z",
+            "phase": "Failed",
+            "startedAt": "2026-12-26T00:41:27Z",
+            "value": "[0.9744048223020609]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:57Z",
+            "phase": "Failed",
+            "startedAt": "2026-12-26T00:41:57Z",
+            "value": "[0.9732102443854693]"
+          }
+        ],
+        "metadata": {
+          "ResolvedPrometheusQuery": "(sum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\",\nresponse_code=~\"5..\"}[2m])) or vector(0))\n/\nsum(rate(istio_requests_total{destination_service_namespace=\"rollout-mesh\",destination_service_name=\"rollout-app-canary\",destination_canonical_revision=\"v2-bad\",reporter=\"destination\"}[2m]))\n"
+        },
+        "name": "error-rate",
+        "phase": "Failed"
+      },
+      {
+        "consecutiveSuccess": 3,
+        "count": 3,
+        "measurements": [
+          {
+            "finishedAt": "2026-12-26T00:40:57Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:40:57Z",
+            "value": "[0]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:27Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:41:27Z",
+            "value": "[0]"
+          },
+          {
+            "finishedAt": "2026-12-26T00:41:57Z",
+            "phase": "Successful",
+            "startedAt": "2026-12-26T00:41:57Z",
+            "value": "[0]"
+          }
+        ],
+        "metadata": {
+          "ResolvedPrometheusQuery": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"rollout-mesh\",\npod=~\"rollout-app-.*\"}[5m]))\n"
+        },
+        "name": "pod-restart-rate",
+        "phase": "Successful",
+        "successful": 3
+      }
+    ],
+    "phase": "Failed",
+    "runSummary": {
+      "count": 5,
+      "failed": 2,
+      "successful": 3
+    },
+    "startedAt": "2026-12-26T00:40:27Z"
+  }
+}
