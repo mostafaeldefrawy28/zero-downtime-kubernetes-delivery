@@ -19,7 +19,7 @@ The [event log](load-events.ndjson) records the observed route weights. The [req
 
 **28 of 53 requests** started between the 100/0 observation and spec restoration returned HTTP 500 from `v2-bad`. All 28 started after the observation, which rules out requests already in flight. A single successful probe would have suggested recovery too early.
 
-The trace establishes a gap between the observed route and client recovery. It contains no Envoy configuration samples. The [next experiment](#measure-the-ingress-pod) tests whether the ingress proxy still had a split route during that gap. The 84 successes cover the rest of this run only.
+The trace establishes a gap between the observed route and client recovery. It contains no Envoy configuration samples. The [repeat runs](repeat/README.md) measured the ingress proxy during the same manual abort sequence. The 84 successes cover the rest of this run only.
 
 Replay the timeline without a cluster using `python3 docs/evidence/k6/recovery.py`. The script uses request start times and counts any response other than a clean HTTP 200 from `v2-good` as unexpected during recovery.
 
@@ -84,8 +84,10 @@ In the first terminal, run `deploy v2-good 0` after 12 seconds of baseline traff
 For a repeat run, replace the Service port-forward with a forward to one ingress pod. Use the same pod for [Istio route inspection](https://istio.io/latest/docs/reference/commands/istioctl/) and HTTP traffic. Set `context` to the dedicated lab context, `pod` to the ingress pod name and `output` to the new k6 output directory in each terminal.
 
 ```bash
-kubectl --context "$context" -n istio-system port-forward "pod/$pod" 18090:80
+kubectl --context "$context" -n istio-system port-forward "pod/$pod" 18090:8080
 ```
+
+The gateway Service maps port 80 to the pod's HTTP listener on 8080. Check the target port for your installation with `kubectl --context "$context" -n istio-system get svc istio-ingressgateway -o jsonpath='{.spec.ports[?(@.port==80)].targetPort}'`.
 
 Start the read-only observer during the failing pause, before the abort. It records the start and finish of each Envoy route read and the weights for `load.local`.
 
@@ -102,4 +104,4 @@ python3 docs/evidence/k6/recovery.py "$output" --gateway "$output/gateway.ndjson
 
 The last split read's start and first stable-only read's finish bound the observed transition. A split still visible after the VirtualService observation supports delayed propagation. If bad responses continue after the stable-only read, inspect gateway access logs for the selected upstream and match it to the Service endpoints. A missing transition leaves the comparison inconclusive.
 
-To test smaller exposure, repeat the same run with `--set 'rollout.canary.steps[0].setWeight=10'` on each upgrade. Record 90/10 at abort and keep the load and pause duration fixed. Compare failures after 100/0 and the time to the final successful sequence over multiple runs.
+To test smaller exposure, repeat the same run with `--set 'rollout.canary.steps[0].setWeight=10'` on each upgrade. Record 90/10 at abort and keep the load and pause duration fixed. Compare failures during the failing pause, after abort and after the first 100/0 read. See the [December 29 comparison](repeat/README.md).

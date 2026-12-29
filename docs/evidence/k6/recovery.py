@@ -32,7 +32,9 @@ def analyze(requests, events):
     ):
         raise ValueError("Expected traffic spanning abort, route observation and spec restoration")
 
-    after = [row for row in requests if row["started_ms"] >= restored]
+    after_abort = [row for row in requests if row["started_ms"] >= abort]
+    abort_failures = [row for row in after_abort if not stable_response(row)]
+    after = [row for row in after_abort if row["started_ms"] >= restored]
     before_restore = [row for row in after if row["started_ms"] < restore_spec]
     if not before_restore:
         raise ValueError("No traffic between the route observation and spec restoration")
@@ -50,7 +52,8 @@ def analyze(requests, events):
         "injected_500_before_spec_restore": sum(row["started_ms"] < restore_spec for row in injected),
         "injected_500_after_route_observation": len(injected),
         "other_unexpected_responses": len(failures) - len(injected),
-        "last_failure_after_abort_ms": last_failure - abort if failures else None,
+        "unexpected_after_abort": len(abort_failures),
+        "last_failure_after_abort_ms": abort_failures[-1]["started_ms"] - abort if abort_failures else None,
         "last_failure_after_route_ms": last_failure - restored if failures else None,
         "first_clean_tail_start_after_route_ms": tail[0]["started_ms"] - restored if tail else None,
         "clean_tail_requests": len(tail),

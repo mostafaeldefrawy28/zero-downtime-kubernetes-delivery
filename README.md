@@ -108,7 +108,9 @@ In the [local mesh experiment](docs/evidence/istio/README.md), the ingress gatew
 
 ### Recovery under continuous load
 
-In a separate manual abort, 28 of 53 requests started between the observed 100/0 route and spec restoration returned HTTP 500 from the bad revision. The last failure started 9.161 seconds after the route observation. The [recovery case study](docs/evidence/k6/README.md#recovery-timeline) includes a replay of all 751 requests and a way to measure the ingress pod's route during a repeat run.
+In a separate manual abort, 28 of 53 requests started between the observed 100/0 route and spec restoration returned HTTP 500 from the bad revision. The last failure started 9.161 seconds after the route observation. The [recovery case study](docs/evidence/k6/README.md#recovery-timeline) includes all 751 requests.
+
+The [December 29 repeat runs](docs/evidence/k6/repeat/README.md) recorded 46 errors at 50% canary weight and 15 at 10%, with 751 requests per run. All 436 requests started after the respective 100/0 observations reached the stable upstream and returned HTTP 200. The original gap remains unexplained.
 
 ## Design decisions & trade-offs
 
@@ -121,7 +123,7 @@ In a separate manual abort, 28 of 53 requests started between the observed 100/0
 ## What I would do next
 
 - Exercise the full staged Istio rollout with a healthy candidate and repeat the failed-candidate analysis under sustained load.
-- Compare the ingress proxy's route with request outcomes during a manual abort at 50% and 10% canary weight.
+- Repeat the abort comparison with more trials and correlate route updates with Envoy access logs if the gap recurs.
 - Adapt the example delivery pipelines to the bundled app and test an immutable image promotion through Argo CD.
 
 ## Guides

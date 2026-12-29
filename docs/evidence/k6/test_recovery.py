@@ -17,10 +17,26 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(report["total_non_200"], 79)
         self.assertEqual(report["requests_before_spec_restore"], 53)
         self.assertEqual(report["injected_500_after_route_observation"], 28)
+        self.assertEqual(report["last_failure_after_abort_ms"], 11183)
         self.assertEqual(report["last_failure_after_route_ms"], 9161)
         self.assertEqual(report["first_clean_tail_start_after_route_ms"], 9361)
         self.assertEqual(report["clean_tail_requests"], 84)
         self.assertEqual(report["clean_tail_before_spec_restore"], 7)
+
+    def test_failures_between_abort_and_first_route_read(self):
+        for weight, failures, last_ms, clean, read_delta in [(50, 2, 829, 208, 49), (10, 1, 477, 228, -303)]:
+            with self.subTest(weight=weight):
+                root = Path(__file__).resolve().parent / "repeat" / f"canary{weight}"
+                requests = read_rows(root / "requests.ndjson")
+                events = read_rows(root / "load-events.ndjson")
+                report = analyze(requests, events)
+                self.assertEqual(report["unexpected_after_abort"], failures)
+                self.assertEqual(report["last_failure_after_abort_ms"], last_ms)
+                self.assertIsNone(report["last_failure_after_route_ms"])
+                self.assertEqual(report["clean_tail_requests"], clean)
+                gateway = compare_gateway(requests, events, read_rows(root / "gateway.ndjson"))
+                self.assertEqual(gateway["gateway_read_finished_after_route_ms"], read_delta)
+                self.assertEqual(gateway["unexpected_after_gateway_read"], 0)
 
     def test_no_failures_and_missing_final_recovery(self):
         for row in self.requests:
