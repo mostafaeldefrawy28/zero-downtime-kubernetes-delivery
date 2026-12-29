@@ -78,3 +78,4 @@ print('helm-local-canary.yaml: basic canary is compatible with a cluster without
 
 PY
 (cd app && python3 -m unittest -v)
+(cd docs/evidence/k6 && python3 -m unittest -v test_recovery)

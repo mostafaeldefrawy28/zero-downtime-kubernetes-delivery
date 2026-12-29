@@ -106,6 +106,10 @@ See the [reproduction guide](docs/evidence/README.md) and [captured CLI output](
 
 In the [local mesh experiment](docs/evidence/istio/README.md), the ingress gateway routed requests to both versions at a configured 50/50 split. The injected bad candidate returned HTTP 500. Three failed error-rate measurements triggered an Argo Rollouts abort, and the VirtualService returned to 100% stable traffic without an operator abort command. All 20 follow-up probes returned HTTP 200 from v1. The controller marked the failed rollout Degraded while serving the original stable ReplicaSet.
 
+### Recovery under continuous load
+
+In a separate manual abort, 28 of 53 requests started between the observed 100/0 route and spec restoration returned HTTP 500 from the bad revision. The last failure started 9.161 seconds after the route observation. The [recovery case study](docs/evidence/k6/README.md#recovery-timeline) includes a replay of all 751 requests and a way to measure the ingress pod's route during a repeat run.
+
 ## Design decisions & trade-offs
 
 - One self-contained Python HTTP demo supports repeatable version and failure experiments. Its small surface makes rollouts easy to reason about, but it omits the state and migration problems of larger services.
@@ -117,7 +121,7 @@ In the [local mesh experiment](docs/evidence/istio/README.md), the ingress gatew
 ## What I would do next
 
 - Exercise the full staged Istio rollout with a healthy candidate and repeat the failed-candidate analysis under sustained load.
-- Generate repeatable request traffic and record observed errors, latency and recovery during the experiments.
+- Compare the ingress proxy's route with request outcomes during a manual abort at 50% and 10% canary weight.
 - Adapt the example delivery pipelines to the bundled app and test an immutable image promotion through Argo CD.
 
 ## Guides
