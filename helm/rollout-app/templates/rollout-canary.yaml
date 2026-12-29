@@ -27,6 +27,19 @@ spec:
             - canary-route
       {{- end }}
       steps:
+      {{- if .Values.rollout.canary.preflight }}
+      {{- if not .Values.istio.enabled }}
+      {{- fail "Canary preflight requires Istio traffic routing" }}
+      {{- end }}
+      - setWeight: 0
+      - setCanaryScale:
+          replicas: 1
+      - analysis:
+          templates:
+            - templateName: canary-preflight
+      - setCanaryScale:
+          matchTrafficWeight: true
+      {{- end }}
       {{- range .Values.rollout.canary.steps }}
       - setWeight: {{ .setWeight }}
       {{- if .pause }}

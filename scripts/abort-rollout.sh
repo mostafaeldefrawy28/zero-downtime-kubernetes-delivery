@@ -34,7 +34,7 @@ fi
 kubectl argo rollouts abort "$APP_NAME" -n "$NAMESPACE"
 
 echo ""
-echo "✓ Rollout aborted"
+echo "Abort requested. Confirm recovery through the client endpoint."
 echo ""
 echo "What happens next:"
 echo "  1. Current canary/preview pods will be scaled down"

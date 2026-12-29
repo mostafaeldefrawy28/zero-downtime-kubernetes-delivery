@@ -1,0 +1,55 @@
+{{- if and (eq .Values.rollout.strategy "canary") .Values.rollout.canary.preflight }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-preflight
+  namespace: {{ include "rollout-app.namespace" . }}
+spec:
+  metrics:
+    - name: candidate-status
+      count: 1
+      failureLimit: 0
+      provider:
+        job:
+          spec:
+            backoffLimit: 0
+            activeDeadlineSeconds: 60
+            ttlSecondsAfterFinished: 300
+            template:
+              metadata:
+                annotations:
+                  sidecar.istio.io/inject: "false"
+              spec:
+                automountServiceAccountToken: false
+                restartPolicy: Never
+                securityContext:
+                  {{- toYaml .Values.podSecurityContext | nindent 18 }}
+                containers:
+                  - name: check-candidate
+                    image: {{ include "rollout-app.image" . }}
+                    imagePullPolicy: {{ include "rollout-app.imagePullPolicy" . }}
+                    securityContext:
+                      {{- toYaml .Values.securityContext | nindent 22 }}
+                    command: ["python", "-c"]
+                    args:
+                      - |
+                        import json
+                        import sys
+                        from http.client import HTTPConnection
+
+                        host, port, expected = sys.argv[1:]
+                        for attempt in range(10):
+                            connection = HTTPConnection(host, int(port), timeout=3)
+                            connection.request("GET", "/api/status")
+                            response = connection.getresponse()
+                            if response.status != 200:
+                                sys.exit(f"Candidate returned HTTP {response.status}")
+                            body = json.load(response)
+                            connection.close()
+                            if body.get("version") != expected or body.get("status") != "ok":
+                                sys.exit("Unexpected candidate version or status")
+                        print(f"10/10 checks passed for {expected}")
+                      - {{ .Values.rollout.canary.canaryService | quote }}
+                      - {{ .Values.service.port | quote }}
+                      - {{ .Values.app.version | quote }}
+{{- end }}

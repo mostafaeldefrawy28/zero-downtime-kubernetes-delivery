@@ -112,6 +112,10 @@ In a separate manual abort, 28 of 53 requests started between the observed 100/0
 
 The [December 29 repeat runs](docs/evidence/k6/repeat/README.md) recorded 46 errors at 50% canary weight and 15 at 10%, with 751 requests per run. All 436 requests started after the respective 100/0 observations reached the stable upstream and returned HTTP 200. The original gap remains unexplained.
 
+### Candidate checks before traffic
+
+The [guarded canary lab](docs/evidence/k6/guarded/README.md) checks the candidate directly at 0% ingress weight. The intentionally failing release triggered an automatic abort before it received gateway traffic. A healthy candidate passed ten checks and reached the 10% pause. All 751 requests through the gateway returned HTTP 200 during this run.
+
 ## Design decisions & trade-offs
 
 - One self-contained Python HTTP demo supports repeatable version and failure experiments. Its small surface makes rollouts easy to reason about, but it omits the state and migration problems of larger services.

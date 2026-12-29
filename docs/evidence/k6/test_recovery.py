@@ -1,8 +1,28 @@
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from observe_gateway import route_weights
 from recovery import analyze, compare_gateway, read_rows
+from verify_recovery import verify
+
+
+class LiveRecoveryTests(unittest.TestCase):
+    @patch("verify_recovery.time.sleep")
+    @patch("verify_recovery.healthy_response")
+    @patch("verify_recovery.stable_route")
+    def test_a_failure_resets_the_success_sequence(self, route, response, sleep):
+        route.return_value = True
+        response.side_effect = [True] * 19 + [False] + [True] * 20
+        self.assertTrue(verify("lab", "gateway", "v2-good", 60))
+        self.assertEqual(response.call_count, 40)
+        self.assertEqual(route.call_count, 3)
+
+    @patch("verify_recovery.time.sleep")
+    @patch("verify_recovery.time.monotonic", side_effect=[0, 1, 2])
+    @patch("verify_recovery.stable_route", return_value=False)
+    def test_split_route_cannot_pass(self, route, clock, sleep):
+        self.assertFalse(verify("lab", "gateway", "v2-good", 2))
 
 
 class RecoveryTests(unittest.TestCase):

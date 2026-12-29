@@ -105,3 +105,5 @@ python3 docs/evidence/k6/recovery.py "$output" --gateway "$output/gateway.ndjson
 The last split read's start and first stable-only read's finish bound the observed transition. A split still visible after the VirtualService observation supports delayed propagation. If bad responses continue after the stable-only read, inspect gateway access logs for the selected upstream and match it to the Service endpoints. A missing transition leaves the comparison inconclusive.
 
 To test smaller exposure, repeat the same run with `--set 'rollout.canary.steps[0].setWeight=10'` on each upgrade. Record 90/10 at abort and keep the load and pause duration fixed. Compare failures during the failing pause, after abort and after the first 100/0 read. See the [December 29 comparison](repeat/README.md).
+
+The [guarded canary experiment](guarded/README.md) checks the candidate before exposing it to ingress traffic and verifies stable routing after an abort.

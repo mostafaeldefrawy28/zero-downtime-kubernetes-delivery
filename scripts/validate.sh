@@ -6,9 +6,10 @@ render_dir="$(mktemp -d)"
 trap 'rm -rf "$render_dir"' EXIT
 
 chart=helm/rollout-app
-for config in base bluegreen canary dev staging prod local-canary istio-lab; do
+for config in base bluegreen canary dev staging prod local-canary istio-lab guarded-canary; do
     flags=()
-    if [[ "$config" != base ]]; then flags=(-f "$chart/values-$config.yaml"); fi
+    if [[ "$config" == guarded-canary ]]; then flags=(-f "$chart/values-local-canary.yaml"); fi
+    if [[ "$config" != base ]]; then flags+=(-f "$chart/values-$config.yaml"); fi
     helm lint "$chart" "${flags[@]}"
     helm template rollout-app "$chart" "${flags[@]}" --namespace rollout-demo > "$render_dir/helm-$config.yaml"
 done
@@ -36,7 +37,7 @@ for path in files:
                 yaml.safe_load(values)
 print(f'{len(files)} raw/rendered YAML files parsed')
 json.loads(Path('monitoring/grafana/dashboards/rollout-v1-v2-comparison.json').read_text())
-for name in ('helm-bluegreen.yaml', 'helm-canary.yaml', 'helm-istio-lab.yaml'):
+for name in ('helm-bluegreen.yaml', 'helm-canary.yaml', 'helm-istio-lab.yaml', 'helm-guarded-canary.yaml'):
     docs = [doc for doc in yaml.safe_load_all((Path(sys.argv[1]) / name).read_text()) if doc]
     rollout = next(doc for doc in docs if doc['kind'] == 'Rollout')
     services = {doc['metadata']['name']: doc for doc in docs if doc['kind'] == 'Service'}
@@ -56,6 +57,19 @@ for name in ('helm-bluegreen.yaml', 'helm-canary.yaml', 'helm-istio-lab.yaml'):
         for step in canary['steps']:
             for ref in step.get('analysis', {}).get('templates', []):
                 assert ref['templateName'] in templates
+        if name == 'helm-guarded-canary.yaml':
+            steps = canary['steps']
+            assert steps[:5] == [
+                {'setWeight': 0}, {'setCanaryScale': {'replicas': 1}},
+                {'analysis': {'templates': [{'templateName': 'canary-preflight'}]}},
+                {'setCanaryScale': {'matchTrafficWeight': True}}, {'setWeight': 10},
+            ]
+            job = templates['canary-preflight']['spec']['metrics'][0]['provider']['job']['spec']
+            args = job['template']['spec']['containers'][0]['args']
+            service = services[canary['canaryService']]
+            assert args[1:] == [canary['canaryService'], str(service['spec']['ports'][0]['port']), labels['version']]
+            compile(args[0], 'canary-preflight', 'exec')
+            assert job['backoffLimit'] == 0
         if name == 'helm-istio-lab.yaml':
             metrics = templates['canary-analysis']['spec']['metrics']
             for metric in metrics:

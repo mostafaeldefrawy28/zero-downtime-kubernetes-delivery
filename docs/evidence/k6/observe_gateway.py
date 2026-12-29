@@ -36,6 +36,14 @@ def route_weights(configs):
     return [weights["stable"], weights["canary"]]
 
 
+def gateway_weights(context, pod):
+    command = [
+        "istioctl", "proxy-config", "routes", f"{pod}.istio-system",
+        "--context", context, "-o", "json",
+    ]
+    return route_weights(json.loads(subprocess.check_output(command, timeout=5)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--context", required=True)
@@ -44,17 +52,12 @@ def main():
     args = parser.parse_args()
     if args.seconds <= 0 or not args.context.strip() or not args.pod.strip():
         parser.error("Provide a context, ingress pod and positive observation duration")
-    command = [
-        "istioctl", "proxy-config", "routes", f"{args.pod}.istio-system",
-        "--context", args.context, "-o", "json",
-    ]
     deadline = time.monotonic() + args.seconds
     while time.monotonic() < deadline:
         started = time.time_ns() // 1_000_000
         try:
-            output = subprocess.check_output(command, timeout=5)
+            weights = gateway_weights(args.context, args.pod)
             finished = time.time_ns() // 1_000_000
-            weights = route_weights(json.loads(output))
         except (OSError, subprocess.SubprocessError, KeyError, ValueError) as error:
             parser.error(str(error))
         print(json.dumps({
