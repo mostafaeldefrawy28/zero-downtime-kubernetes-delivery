@@ -114,7 +114,7 @@ The [December 29 repeat runs](docs/evidence/k6/repeat/README.md) recorded 46 err
 
 ### Candidate checks before traffic
 
-The [guarded canary lab](docs/evidence/k6/guarded/README.md) checks the candidate directly at 0% ingress weight. The intentionally failing release triggered an automatic abort before it received gateway traffic. A healthy candidate passed ten checks and reached the 10% pause. All 751 requests through the gateway returned HTTP 200 during this run.
+The [guarded canary lab](docs/evidence/k6/guarded/README.md) checks the candidate at 0% ingress weight and again at 10%. In the initial experiment all 751 gateway requests returned HTTP 200. A follow-up with a candidate that failed on its eleventh request prompted a longer preflight. With the updated checks, Argo aborted before sending traffic to that candidate and all 301 gateway requests succeeded.
 
 ## Design decisions & trade-offs
 

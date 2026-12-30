@@ -5,6 +5,9 @@ metadata:
   name: canary-preflight
   namespace: {{ include "rollout-app.namespace" . }}
 spec:
+  args:
+    - name: probe-stage
+      value: preflight
   metrics:
     - name: candidate-status
       count: 1
@@ -35,21 +38,38 @@ spec:
                       - |
                         import json
                         import sys
+                        import time
                         from http.client import HTTPConnection
 
-                        host, port, expected = sys.argv[1:]
-                        for attempt in range(10):
+                        host, port, expected, stage = sys.argv[1:]
+                        if stage not in ("preflight", "live"):
+                            sys.exit("Unknown candidate check stage")
+                        count, interval = (20, 0.5) if stage == "preflight" else (10, 1)
+
+                        def read(path):
                             connection = HTTPConnection(host, int(port), timeout=3)
-                            connection.request("GET", "/api/status")
-                            response = connection.getresponse()
-                            if response.status != 200:
-                                sys.exit(f"Candidate returned HTTP {response.status}")
-                            body = json.load(response)
-                            connection.close()
+                            try:
+                                connection.request("GET", path)
+                                response = connection.getresponse()
+                                if response.status != 200:
+                                    sys.exit(f"Candidate returned HTTP {response.status}")
+                                return response.read()
+                            finally:
+                                connection.close()
+
+                        for attempt in range(count):
+                            if attempt:
+                                time.sleep(interval)
+                            body = json.loads(read("/api/status"))
                             if body.get("version") != expected or body.get("status") != "ok":
                                 sys.exit("Unexpected candidate version or status")
-                        print(f"10/10 checks passed for {expected}")
+                            if stage == "live":
+                                metrics = read("/actuator/prometheus").decode().splitlines()
+                                if "platform_app_errors_total 0" not in metrics:
+                                    sys.exit("Candidate errors detected or error counter unavailable")
+                        print(f"{stage}: {count}/{count} checks passed for {expected}")
                       - {{ .Values.rollout.canary.canaryService | quote }}
                       - {{ .Values.service.port | quote }}
                       - {{ .Values.app.version | quote }}
+                      - {{ "{{args.probe-stage}}" | quote }}
 {{- end }}

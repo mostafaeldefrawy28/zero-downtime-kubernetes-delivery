@@ -59,15 +59,21 @@ for name in ('helm-bluegreen.yaml', 'helm-canary.yaml', 'helm-istio-lab.yaml', '
                 assert ref['templateName'] in templates
         if name == 'helm-guarded-canary.yaml':
             steps = canary['steps']
-            assert steps[:5] == [
+            assert steps[:7] == [
                 {'setWeight': 0}, {'setCanaryScale': {'replicas': 1}},
                 {'analysis': {'templates': [{'templateName': 'canary-preflight'}]}},
-                {'setCanaryScale': {'matchTrafficWeight': True}}, {'setWeight': 10},
+                {'setWeight': 10}, {'setCanaryScale': {'matchTrafficWeight': True}},
+                {'analysis': {'templates': [{'templateName': 'canary-preflight'}],
+                              'args': [{'name': 'probe-stage', 'value': 'live'}]}},
+                {'pause': {'duration': '10m'}},
             ]
-            job = templates['canary-preflight']['spec']['metrics'][0]['provider']['job']['spec']
+            preflight = templates['canary-preflight']['spec']
+            assert preflight['args'] == [{'name': 'probe-stage', 'value': 'preflight'}]
+            job = preflight['metrics'][0]['provider']['job']['spec']
             args = job['template']['spec']['containers'][0]['args']
             service = services[canary['canaryService']]
-            assert args[1:] == [canary['canaryService'], str(service['spec']['ports'][0]['port']), labels['version']]
+            assert args[1:] == [canary['canaryService'], str(service['spec']['ports'][0]['port']),
+                                labels['version'], '{{args.probe-stage}}']
             compile(args[0], 'canary-preflight', 'exec')
             assert job['backoffLimit'] == 0
         if name == 'helm-istio-lab.yaml':
