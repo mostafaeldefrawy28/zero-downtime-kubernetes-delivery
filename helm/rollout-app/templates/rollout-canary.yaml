@@ -27,8 +27,33 @@ spec:
             - canary-route
       {{- end }}
       steps:
-      {{- range .Values.rollout.canary.steps }}
+      {{- if .Values.rollout.canary.preflight }}
+      {{- if not .Values.istio.enabled }}
+      {{- fail "Canary preflight requires Istio traffic routing" }}
+      {{- end }}
+      - setWeight: 0
+      - setCanaryScale:
+          replicas: 1
+      - analysis:
+          templates:
+            - templateName: canary-preflight
+      {{- end }}
+      {{- range $index, $step := .Values.rollout.canary.steps }}
       - setWeight: {{ .setWeight }}
+      {{- if and $.Values.rollout.canary.preflight (eq $index 0) }}
+      {{- if le (int $step.setWeight) 0 }}
+      {{- fail "Canary preflight requires a positive first traffic weight" }}
+      {{- end }}
+      # Keep the checked replica alive until it receives traffic.
+      - setCanaryScale:
+          matchTrafficWeight: true
+      - analysis:
+          templates:
+            - templateName: canary-preflight
+          args:
+            - name: probe-stage
+              value: live
+      {{- end }}
       {{- if .pause }}
       - pause:
           duration: {{ .pause.duration }}

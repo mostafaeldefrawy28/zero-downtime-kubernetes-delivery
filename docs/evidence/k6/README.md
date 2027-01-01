@@ -4,7 +4,24 @@ On December 26, 2026, k6 v2.4.0 sent requests through the local Istio v1.32.2 in
 
 **Result.** The healthy promotion returned only HTTP 200. Across the entire run, 79 of 751 requests failed (10.51%). Every failure was HTTP 500 from the deliberately faulty `v2-bad` candidate. There were no transport errors or other unsuccessful responses. The aggregate k6 HTTP duration was 8.42 ms on average, with p95 14.88 ms, p99 21.58 ms and maximum 46.61 ms.
 
-The controller reported 100/0 stable/canary weights 2.022 seconds after the abort timestamp. **28 additional requests still reached v2-bad after that observation.** The last HTTP 500 started 11.183 seconds after the abort timestamp and 9.161 seconds after the first observed 100/0 route. The remaining 84 requests all returned HTTP 200 from `v2-good`. The observed controller state preceded recovery at the gateway. This run does not establish a zero-downtime guarantee.
+## Recovery timeline
+
+The [event log](load-events.ndjson) records the observed route weights. The [request log](requests.ndjson) records each start time and the version that answered. Both use the same local clock.
+
+| Time from abort | Observation |
+|---:|---|
+| 0 s | The operator requested an abort at 50/50 stable/canary. |
+| 2.022 s | The observer first recorded 100/0. |
+| 2.584 s | The first subsequent HTTP 500 started, after two successful requests. |
+| 11.183 s | The last HTTP 500 started, 9.161 s after the 100/0 observation. |
+| 11.383 s | The first of 84 consecutive HTTP 200 responses from `v2-good` started. |
+| 12.780 s | The operator began restoring the spec. Seven requests in the successful sequence had already started. |
+
+**28 of 53 requests** started between the 100/0 observation and spec restoration returned HTTP 500 from `v2-bad`. All 28 started after the observation, which rules out requests already in flight. A single successful probe would have suggested recovery too early.
+
+The trace establishes a gap between the observed route and client recovery. It contains no Envoy configuration samples. The [repeat runs](repeat/README.md) measured the ingress proxy during the same manual abort sequence. The 84 successes cover the rest of this run only.
+
+Replay the timeline without a cluster using `python3 docs/evidence/k6/recovery.py`. The script uses request start times and counts any response other than a clean HTTP 200 from `v2-good` as unexpected during recovery.
 
 ## Observed results
 
@@ -61,3 +78,32 @@ k6 run --quiet --no-color --log-format raw \
 ```
 
 In the first terminal, run `deploy v2-good 0` after 12 seconds of baseline traffic. Wait for the 50/50 pause, hold for 18 seconds, then run `kubectl argo rollouts promote rollout-app -n rollout-load`. After Healthy and 15 seconds of stable traffic, run `deploy v2-bad 1`. Hold the failing 50/50 pause for 18 seconds, then run `kubectl argo rollouts abort rollout-app -n rollout-load`. Observe the 100/0 route for 10 seconds before restoring the desired version with `deploy v2-good 0`. Record each boundary with the same clock used by k6. The run used separate service hosts for the manual load experiment and the automated analysis experiment.
+
+## Measure the ingress pod
+
+For a repeat run, replace the Service port-forward with a forward to one ingress pod. Use the same pod for [Istio route inspection](https://istio.io/latest/docs/reference/commands/istioctl/) and HTTP traffic. Set `context` to the dedicated lab context, `pod` to the ingress pod name and `output` to the new k6 output directory in each terminal.
+
+```bash
+kubectl --context "$context" -n istio-system port-forward "pod/$pod" 18090:8080
+```
+
+The gateway Service maps port 80 to the pod's HTTP listener on 8080. Check the target port for your installation with `kubectl --context "$context" -n istio-system get svc istio-ingressgateway -o jsonpath='{.spec.ports[?(@.port==80)].targetPort}'`.
+
+Start the read-only observer during the failing pause, before the abort. It records the start and finish of each Envoy route read and the weights for `load.local`.
+
+```bash
+python3 docs/evidence/k6/observe_gateway.py --context "$context" --pod "$pod" \
+  > "$output/gateway.ndjson"
+```
+
+Record three events in `$output/load-events.ndjson` using the [existing format](load-events.ndjson). Use the local epoch in milliseconds immediately before issuing `abort`, when the first `kubectl get virtualservice` read shows 100/0 (`stable-route-restored`), and immediately before restoring the spec (`restore-spec`).
+
+```bash
+python3 docs/evidence/k6/recovery.py "$output" --gateway "$output/gateway.ndjson"
+```
+
+The last split read's start and first stable-only read's finish bound the observed transition. A split still visible after the VirtualService observation supports delayed propagation. If bad responses continue after the stable-only read, inspect gateway access logs for the selected upstream and match it to the Service endpoints. A missing transition leaves the comparison inconclusive.
+
+To test smaller exposure, repeat the same run with `--set 'rollout.canary.steps[0].setWeight=10'` on each upgrade. Record 90/10 at abort and keep the load and pause duration fixed. Compare failures during the failing pause, after abort and after the first 100/0 read. See the [December 29 comparison](repeat/README.md).
+
+The [guarded canary experiment](guarded/README.md) checks the candidate before exposing it to ingress traffic and verifies stable routing after an abort.

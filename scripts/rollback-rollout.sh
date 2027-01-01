@@ -18,16 +18,8 @@ if ! kubectl get rollout "$APP_NAME" -n "$NAMESPACE" > /dev/null 2>&1; then
     exit 1
 fi
 
-# Get current and previous revisions
-CURRENT_REVISION=$(kubectl get rollout "$APP_NAME" -n "$NAMESPACE" -o jsonpath='{.status.observedGeneration}')
-PREV_REVISION=$((CURRENT_REVISION - 1))
-
-echo "Current revision: $CURRENT_REVISION"
-echo "Rolling back to revision: $PREV_REVISION"
-echo ""
-
-# Perform rollback
-kubectl rollout undo rollout/"$APP_NAME" -n "$NAMESPACE" --to-revision="$PREV_REVISION"
+# Argo Rollouts tracks revision history separately from Kubernetes generations.
+kubectl argo rollouts undo "$APP_NAME" -n "$NAMESPACE"
 
 echo ""
 echo "✓ Rollback initiated"

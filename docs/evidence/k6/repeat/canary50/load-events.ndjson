@@ -1,0 +1,10 @@
+{"stage": "deploy-v2-good", "started_ms": 1798555825724, "weights": [100, 0]}
+{"stage": "healthy-canary", "started_ms": 1798555838147, "weights": [50, 50]}
+{"stage": "promote", "started_ms": 1798555856150, "weights": [50, 50]}
+{"stage": "promoted", "started_ms": 1798555869903, "weights": [100, 0]}
+{"stage": "deploy-v2-bad", "started_ms": 1798555884900, "weights": [100, 0]}
+{"stage": "failing-canary", "started_ms": 1798555903383, "weights": [50, 50]}
+{"stage": "abort", "started_ms": 1798555921387, "weights": [50, 50]}
+{"stage": "stable-route-restored", "started_ms": 1798555922562, "weights": [100, 0]}
+{"stage": "restore-spec", "started_ms": 1798555932563, "weights": [100, 0]}
+{"stage": "recovered", "started_ms": 1798555936298, "weights": [100, 0]}

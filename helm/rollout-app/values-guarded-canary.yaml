@@ -1,0 +1,14 @@
+# Apply after values-local-canary.yaml for the local Istio demo.
+istio:
+  enabled: true
+  hosts:
+    - load.local
+rollout:
+  canary:
+    preflight: true
+    scaleDownDelaySeconds: 30
+    steps:
+      - setWeight: 10
+        pause:
+          duration: 10m
+      - setWeight: 100

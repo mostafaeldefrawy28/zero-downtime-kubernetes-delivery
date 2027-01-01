@@ -22,6 +22,7 @@ rollout:
 
   # Canary settings
   canary:
+    preflight: false
     canaryService: "rollout-app-canary"
     stableService: "rollout-app-stable"
     scaleDownDelaySeconds: 300
